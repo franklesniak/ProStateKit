@@ -1,3 +1,35 @@
+# .SYNOPSIS
+# Defines Pester tests for ProStateKit and its repository checks.
+#
+# .DESCRIPTION
+# Tests runner behavior, fixture handling, bundle tools and repository
+# settings. Run with Pester from the physical root of a full development
+# checkout with the validation prerequisites installed. An extracted
+# deployment bundle does not provide the Git inventory these tests need.
+#
+# .EXAMPLE
+# Invoke-Pester -Path ./tests/PowerShell/ProStateKit.Tests.ps1 -Output Detailed
+#
+# # Runs the project test file and displays individual test results.
+#
+# .EXAMPLE
+# $objRun = Invoke-Pester -Path ./tests/PowerShell/ProStateKit.Tests.ps1 -PassThru
+# $objRun.FailedCount
+#
+# # Displays the failed test count from the Pester result object.
+#
+# .INPUTS
+# None. Invoke this file through Pester.
+#
+# .OUTPUTS
+# Pester reports the test results. Use Invoke-Pester with -PassThru to
+# obtain the run object.
+#
+# .NOTES
+# This test file declares no parameters.
+#
+# Version: 1.0.20261229.0
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -19,6 +51,12 @@ BeforeAll {
         # Get-ProStateKitValidationFile
         #
         # # Returns the files under test.
+        #
+        # .EXAMPLE
+        # $arrFile = @(Get-ProStateKitValidationFile)
+        # $arrFile.Count
+        #
+        # # Counts the files selected for the current test checkout.
         #
         # .INPUTS
         # None. This function does not accept pipeline input.
@@ -3645,6 +3683,49 @@ Describe -Name 'Validation command guardrails' -Fixture {
 
         # Exercise the real wrapper with controlled analyzer output and no additional module dependency.
         function Invoke-ScriptAnalyzer {
+            # .SYNOPSIS
+            # Supplies synthetic findings to the analyzer wrapper test.
+            #
+            # .DESCRIPTION
+            # Returns advisory data and an optional additional finding based
+            # on the test severity. Throws for InvocationFailure or missing
+            # input values. Does not read files or run the real analyzer.
+            #
+            # .PARAMETER Path
+            # Nonempty path supplied by the wrapper.
+            #
+            # .PARAMETER Settings
+            # Nonempty settings path supplied by the wrapper.
+            #
+            # .EXAMPLE
+            # $strTestSeverity = 'Information'
+            # Invoke-ScriptAnalyzer -Path 'sample.ps1' -Settings 'test.psd1'
+            #
+            # # Returns the advisory finding in the test scope.
+            #
+            # .EXAMPLE
+            # $strTestSeverity = 'Warning'
+            # Invoke-ScriptAnalyzer -Path 'sample.ps1' -Settings 'test.psd1'
+            #
+            # # Returns the advisory finding followed by a warning.
+            #
+            # .INPUTS
+            # None. This test double does not accept pipeline input.
+            #
+            # .OUTPUTS
+            # System.Management.Automation.PSCustomObject. Synthetic findings.
+            #
+            # .NOTES
+            # PRIVATE/INTERNAL HELPER - This function is not part of the public
+            # API surface. Parameters, return shape and positional contract
+            # may change without notice.
+            #
+            # This function supports positional parameters for internal use:
+            #
+            #   Position 0: Path
+            #   Position 1: Settings
+            #
+            # Version: 1.0.20261229.0
             [CmdletBinding()]
             param([string] $Path, [string] $Settings)
             if (-not $Path -or -not $Settings -or $strTestSeverity -eq 'InvocationFailure') {

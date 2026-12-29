@@ -1,3 +1,46 @@
+# .SYNOPSIS
+# Checks PowerShell source files in a ProStateKit checkout.
+#
+# .DESCRIPTION
+# Uses PSScriptAnalyzer and the repository settings to check
+# files ending in .ps1 or .psm1 under .github/scripts, src, planes,
+# tests and tools.
+# Reports severity, rule, line and path for each finding in a file.
+# Information is advisory. Other severities and analyzer failures stop
+# the check. Run this developer tool from a trusted checkout.
+#
+# .PARAMETER RepositoryRoot
+# Checkout root containing the analyzer settings and source directories.
+# Defaults to the root above src/tools.
+#
+# .EXAMPLE
+# ./src/tools/Invoke-PSScriptAnalyzer.ps1
+#
+# # From the checkout root, checks the default directories and reports
+# # findings without printing analyzer messages or source excerpts.
+#
+# .EXAMPLE
+# ./src/tools/Invoke-PSScriptAnalyzer.ps1 -RepositoryRoot $PWD.Path
+#
+# # Checks the current checkout. For a reported violation, use the rule
+# # name and line number to inspect the original file locally. The path
+# # in the report is escaped for display. Check the rule against the
+# # repository settings in .github/linting/PSScriptAnalyzerSettings.psd1.
+# # Keep source excerpts private.
+#
+# .INPUTS
+# None. This script does not accept pipeline input.
+#
+# .OUTPUTS
+# None on the success stream. Findings use the information stream.
+#
+# .NOTES
+# This script supports positional parameters:
+#
+#   Position 0: RepositoryRoot
+#
+# Version: 1.0.20261229.0
+
 [CmdletBinding()]
 param(
     [string] $RepositoryRoot = (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent)
