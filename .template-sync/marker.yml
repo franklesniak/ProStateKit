@@ -21,6 +21,8 @@ template_sync:
   issue_label_policy: existing
   discussions_policy: enabled
   local_path_ownership:
+    - path: pytest.ini
+      reason: Discover downstream tests and reject unknown markers without adding a Python package.
     - path: .markdownlint-cli2.jsonc
       reason: Apply repository privacy and cache exclusions to Markdown lint.
     - path: .github/scripts/Save-DscRuntimeCandidate.ps1
@@ -111,6 +113,18 @@ template_sync:
     - path: tools/
       reason: Public validation and packaging commands.
   local_overrides:
+    - path: src/tools/Resolve-PSScriptAnalyzerGate.ps1
+      default_decision: MERGE
+      reason: tailored. Recommend temporary adoption only for warnings without blocking errors or unknown severity.
+    - path: tests/PowerShell/Resolve-PSScriptAnalyzerGate.Tests.ps1
+      default_decision: MERGE
+      reason: tailored. Require strict recommendations for informational findings in both modes.
+    - path: tests/test_materialize_downstream_adoption.py
+      default_decision: MERGE
+      reason: tailored. Check explicit preview removal while requiring the data and pre-commit workflows.
+    - path: tests/test_run_first_adoption_checks.py
+      default_decision: MERGE
+      reason: tailored. Test downstream selection with the local pytest configuration.
     - path: LICENSE
       default_decision: SKIP
       reason: minimal-preservation. Keep both ProStateKit authors and the MIT license.
@@ -125,7 +139,7 @@ template_sync:
       reason: tailored. Keep project validation instructions, Node.js 24 development and endpoint release limits.
     - path: package.json
       default_decision: MERGE
-      reason: tailored. Keep project identity, Node.js 24 tooling, js-yaml, validate and local link checks.
+      reason: tailored. Keep project identity, Node.js 24 tooling, js-yaml, validate, local link checks and link regression tests.
     - path: package-lock.json
       default_decision: MERGE
       reason: tailored. Lock development and heading tools. Keep endpoint js-yaml 4.1.1 and argparse 2.0.1.
@@ -134,7 +148,7 @@ template_sync:
       reason: tailored. Keep product schemas and flat good and bad fixtures alongside nested examples.
     - path: .pre-commit-config.yaml
       default_decision: MERGE
-      reason: tailored. Keep schema and evidence validation, Markdown and local link checks.
+      reason: tailored. Keep schema, evidence, Markdown and local link checks plus always-run link tests.
     - path: .gitignore
       default_decision: MERGE
       reason: tailored. Keep project runtime and build output exclusions alongside private caches.
@@ -183,13 +197,13 @@ template_sync:
       reason: tailored. Keep the local checker with repository path confinement and heading checks.
     - path: .github/workflows/data-ci.yml
       default_decision: MERGE
-      reason: tailored. Validate the project schemas, sample evidence and retained sync formats.
+      reason: tailored. Validate schemas, evidence and sync formats. Test schema examples and Copilot setup.
     - path: .yamllint.yml
       default_decision: MERGE
       reason: tailored. Require LF for YAML on every platform while preserving project checks.
     - path: CONTRIBUTING.md
       default_decision: MERGE
-      reason: tailored. Keep product validation and evidence rules with the updated tool prerequisites.
+      reason: tailored. Keep tool prerequisites, evidence rules, analyzer scope and local test commands.
     - path: tests/_pytest_compat.py
       default_decision: MERGE
       reason: minimal-preservation. Retain the shared pytest import helper for repository validation only.
@@ -219,7 +233,7 @@ template_sync:
       reason: tailored. Remove write-back. Keep final-head enforcement without a fix artifact.
     - path: .github/workflows/precommit-ci.yml
       default_decision: MERGE
-      reason: tailored. Separate full and data-only hook caches by job, Python location and input hash.
+      reason: tailored. Separate hook caches by job, Python location and hash. Cancel superseded PR runs only.
     - path: .github/linting/PSScriptAnalyzerSettings.psd1
       default_decision: MERGE
       reason: tailored. Report information and fail on parse errors, errors and warnings in both gates.
@@ -422,9 +436,15 @@ template_sync:
         reviews of the plan, decision process and specific wording cleared.
       tailored_authorization_basis: >-
         The repository owner’s conditional task grant above covers this exact reviewed policy
-        for the eight retained workflows and their examples.
+        for the eight retained workflows and their examples. The repository owner’s conditional
+        grant in the template update task on 2026-12-29 UTC also covers the independently
+        reviewed PR 22 data test step and pull request concurrency controls.
       authorized_scope: >-
         Project template blob 85b7f6f9418ce401c87b07deb8bf7efdad80ee20 onto the retained workflows.
         Omit the optional fix preview. Match the reviewed setup, PowerShell, data and aggregate
-        checks. Preserve security controls. Policy SHA-256
-        4aa2c6e85d09ab47581c15533776fa1e3b1801331f3d97bfafec71545ccbacf3.
+        checks. Preserve security controls. The same conditional task grant on 2026-12-29 UTC
+        covers the independently reviewed PR 22 additions to the data job and pre-commit
+        concurrency policy. Require the new Bash step with command SHA-256
+        399deaa24b7be359ae4b14ac13233477f79c6ccb40a50042b2f68553b492c2ea.
+        Cancel superseded pull request runs only. Policy SHA-256
+        f4c02e66e32fbc5add081c8f4ebe1eaf4386ae493c28f930c9bcc79a9c98d195.
