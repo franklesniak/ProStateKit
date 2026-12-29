@@ -10326,6 +10326,32 @@ def test_validator_cli_omits_raw_spelling_query_diagnostics(
     (tmp_path / ".git").mkdir()
     monkeypatch.syspath_prepend(str(SCRIPT_PATH.parent))
     monkeypatch.syspath_prepend(str(CORE_PATH.parent))
+    if module == "validate_instruction_profile":
+        downstream = importlib.import_module("validate_downstream_adoption")
+        modules, mappings = downstream.load_validated_manifest_context(
+            REPO_ROOT,
+            REPO_ROOT / ".template-sync/manifest.yml",
+            REPO_ROOT / "schemas/template-sync-manifest.schema.json",
+        )
+        selected, *_ = downstream.load_validated_marker_context(
+            REPO_ROOT,
+            REPO_ROOT / ".template-sync/marker.yml",
+            REPO_ROOT / "schemas/template-sync-marker.schema.json",
+            modules,
+        )
+        relative_path = ".github/scripts/validate_instruction_profile.py"
+        relation = downstream.validate_marker.selected_relation_for_path(relative_path, mappings)
+        assert relation is not None, relative_path
+        candidate = REPO_ROOT / relative_path
+        assert not candidate.is_symlink(), relative_path
+        if not relation.is_retained_by(selected):
+            assert not candidate.exists(), relative_path
+            return
+        assert candidate.is_file(), relative_path
+        spec = importlib.util.find_spec(module)
+        assert spec is not None and spec.origin is not None
+        assert Path(spec.origin).resolve() == candidate.resolve()
+
     validator = importlib.import_module(module)
     status = 0 if unexpected else 128
     original = core.GitInventoryCommandError(

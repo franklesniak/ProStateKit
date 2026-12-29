@@ -113,6 +113,11 @@ template_sync:
     - path: tools/
       reason: Public validation and packaging commands.
   local_overrides:
+    - path: tests/test_validate_instruction_contracts.py
+      default_decision: MERGE
+      reason: >-
+        tailored. Check profile validator presence against selected modules. Test diagnostic
+        redaction for each retained validator and reject an unexpected profile script.
     - path: src/tools/Resolve-PSScriptAnalyzerGate.ps1
       default_decision: MERGE
       reason: tailored. Recommend temporary adoption only for warnings without blocking errors or unknown severity.
