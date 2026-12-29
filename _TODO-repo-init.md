@@ -44,7 +44,3 @@ The inventory covers the repository constitution, three root agent files, six sc
 The public reporting link sent anonymous visitors to sign-in with the intended return address. The signed-in maintainer view opened a draft advisory form. These checks did not test an external reporter’s submission or delivery. No report was sent.
 
 Use the sync marker for file decisions and the repository settings above for observed state. Confirm each future settings change through GitHub or a maintainer.
-
-## First-Adoption Privacy Review
-
-- [ ] Has the maintainer reviewed the intended public artifacts for private context? Decision key: `privacy.private_context_quarantine`. State: `not_yet_asked`.

@@ -1,5 +1,6 @@
 template_sync:
   source_repo: https://github.com/franklesniak/copilot-repo-template.git
+  last_reviewed_template_commit: 274f30291719b20341ff03ce02511da7fb55caeb
   included_modules:
     - agent-claude
     - agent-codex
@@ -166,10 +167,14 @@ template_sync:
       reason: minimal-preservation. Preserve removal of the first-adoption guide. Use the upstream guide for reference.
     - path: .github/scripts/lint-nested-markdown.js
       default_decision: MERGE
-      reason: tailored. Exclude local pre-commit, npm and pip caches from nested Markdown scans.
+      reason: >-
+        tailored. Exclude .codex, CLAUDE.local.md, venv, .venv, .cache, .eggs and local pre-commit,
+        npm and pip caches from nested Markdown scans. Reject excluded explicit paths after realpath.
     - path: .github/scripts/lint-nested-markdown.test.js
       default_decision: MERGE
-      reason: tailored. Verify that the nested Markdown scan skips all three local cache directories.
+      reason: >-
+        tailored. Test nested Markdown discovery and explicit path rejection for personal agent files,
+        virtual environments and local caches, including resolved paths.
     - path: .remarkignore
       default_decision: SKIP
       reason: tailored. Use the project offline checker and its repository file inventory.
@@ -274,7 +279,8 @@ template_sync:
         Adopt the pinned documentation guide with only date and version adjustments.
         Source blob 9224439e2076b015e82b94ce25f02660ab0f07a0.
     - path: .github/decision-making-stakeholders.md
-      decision: MERGE
+      decision: SKIP
+      reason: Preserve the approved local stakeholder list on later updates.
       adoption_mode: minimal-preservation
       authorization_basis: >-
         Repository owner in the template update task on 2026-12-29 UTC replied “Yes, this is approved”

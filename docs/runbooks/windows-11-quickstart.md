@@ -47,7 +47,7 @@ Run these from the Administrator shell:
 winget install --exact --id Microsoft.PowerShell --source winget --accept-package-agreements --accept-source-agreements
 winget install --exact --id Git.Git --source winget --accept-package-agreements --accept-source-agreements
 winget install --exact --id OpenJS.NodeJS.LTS --source winget --accept-package-agreements --accept-source-agreements
-winget install --exact --id Python.Python.3.12 --source winget --accept-package-agreements --accept-source-agreements
+winget install --exact --id Python.Python.3.14 --source winget --accept-package-agreements --accept-source-agreements
 ```
 
 Close the shell and open a new **PowerShell 7** window. The title or prompt should say `PowerShell 7`, or `pwsh` should be available.
@@ -59,45 +59,28 @@ pwsh --version
 git --version
 node --version
 npm --version
-py --version
+py -3.14 --version
 ```
 
 Expected result:
 
-- `pwsh` is version 7 or later.
+- `pwsh` is version 7.4 or later for Pester 6.2.0.
 - `node` is version 24 or later for development.
-- `git`, `npm`, and `py` print versions.
+- `git` and `npm` print versions.
+- `py -3.14 --version` reports Python 3.14.
 
 ## Step 3 - Install Validation Tools
 
-Run these from PowerShell 7:
+From a non-elevated PowerShell 7.4 or later window, install the validation modules for your account. Confirm the PSGallery source before accepting any installation prompt.
 
 ```powershell
-Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser
-Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser
-py -m pip install --user pre-commit
+Install-Module -Name Pester -RequiredVersion 6.2.0 -Repository PSGallery -Scope CurrentUser
+Install-Module -Name PSScriptAnalyzer -Repository PSGallery -Scope CurrentUser
+Import-Module -Name Pester -RequiredVersion 6.2.0
+Get-Module -Name Pester
 ```
 
-Add the Python user scripts directory to this shell session and confirm `pre-commit` works:
-
-```powershell
-$env:Path = "$env:APPDATA\Python\Python312\Scripts;$env:Path"
-pre-commit --version
-```
-
-If `pre-commit` is still not found, close PowerShell 7 and open it again. Then run:
-
-```powershell
-$env:Path = "$env:APPDATA\Python\Python312\Scripts;$env:Path"
-pre-commit --version
-```
-
-If the executable still is not on `Path`, use the Python module form while you fix `Path`:
-
-```powershell
-py -m pre_commit --version
-```
+Confirm that the loaded Pester version is 6.2.0. Install the Python tools after cloning so the runner version comes from the checkout.
 
 ## Step 4 - Clone The Repository
 
@@ -119,18 +102,20 @@ Set-Location (Join-Path -Path $HOME -ChildPath 'GitHub\ProStateKit')
 
 ## Step 5 - Install Repo Packages
 
-Run:
+From the repository root, create an isolated Python environment outside the checkout and activate it. Install the locked Node.js dependencies and validation tools listed in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ```powershell
-npm install
+py -3.14 -m venv "$HOME\.venvs\ProStateKit"
+& "$HOME\.venvs\ProStateKit\Scripts\Activate.ps1"
+python --version
+npm ci --ignore-scripts
+python -m pip install -r requirements-pre-commit.txt
+python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 pytest==9.0.3
+pre-commit --version
+pre-commit install
 ```
 
-Expected result:
-
-- `node_modules` is created locally.
-- `npm` exits successfully.
-
-Do not commit `node_modules`.
+Expect Python 3.14, a local `node_modules` directory and the pre-commit version in [requirements-pre-commit.txt](../../requirements-pre-commit.txt). Stop if any command fails. Keep the environment active for validation. Do not commit `node_modules`.
 
 ## Step 6 - Run Validation
 
@@ -147,29 +132,28 @@ Expected result:
 - PowerShell parse checks pass.
 - PSScriptAnalyzer passes.
 - Pester tests pass.
-- `pre-commit run --all-files` passes when `pre-commit` is available.
+- `pre-commit run --all-files` passes. A skipped check does not count as a pass.
 
 If you want the individual checks while troubleshooting, run:
 
 ```powershell
 npm run lint:md
+npm run lint:md:nested
+npm run lint:md:links
 pwsh -NoProfile -File .\src\tools\Invoke-SchemaLint.ps1
 pwsh -NoProfile -File .\src\tools\Invoke-PSScriptAnalyzer.ps1
 Invoke-Pester -Path tests\PowerShell -Output Detailed
 pre-commit run --all-files
 ```
 
-If `pre-commit` is installed but not on `Path`, run the final line as:
+If `pre-commit` is missing from `Path` in a new shell, reactivate the environment before running validation again.
 
 ```powershell
-py -m pre_commit run --all-files
+& "$HOME\.venvs\ProStateKit\Scripts\Activate.ps1"
+pre-commit --version
 ```
 
-If Windows reports that a script is blocked because it came from the internet, run this from the repository root and retry validation:
-
-```powershell
-Get-ChildItem -Path . -Recurse -File | Unblock-File
-```
+If Windows blocks a script, verify its source and follow your organization's script execution policy.
 
 ## Step 7 - Confirm The Expected Preview Failure
 
@@ -261,9 +245,9 @@ Runtime review checklist:
 | --- | --- |
 | `winget` is not recognized. | Finish Windows Update, update App Installer, and reopen PowerShell. |
 | `node` or `git` is not recognized after installation. | Close the shell and open a new PowerShell 7 window. |
-| `pre-commit` is not recognized. | Add `$env:APPDATA\Python\Python312\Scripts` to `Path`, reopen PowerShell, or use `py -m pre_commit run --all-files`. |
-| `PSScriptAnalyzer is not available`. | Re-run `Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser`. |
-| `Invoke-Pester` is not available. | Re-run `Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser`. |
+| `pre-commit` is not recognized. | Reactivate the environment from Step 5 and check `pre-commit --version`. |
+| `PSScriptAnalyzer is not available`. | Check the installation in Step 3 from the same user account. |
+| `Invoke-Pester` is not available. | Confirm PowerShell 7.4 or later and repeat the module checks in Step 3. |
 | Build or Detect says the DSC runtime is missing. | This is expected before pinned runtime review and placement. |
 | Detect says `ConfigPath must resolve inside BundleRoot`. | Run commands from the repository root and keep `-ConfigPath` under `.\configs\`. |
 
