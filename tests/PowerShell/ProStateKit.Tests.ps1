@@ -2622,12 +2622,19 @@ jobs:
         $objWorkflow.on.PSObject.Properties.Name | Should -Contain 'pull_request'
         $objWorkflow.on.pull_request | Should -BeNullOrEmpty
         $objWorkflow.jobs.test.PSObject.Properties.Name | Should -Not -Contain 'if'
+        $objWorkflow.jobs.test.PSObject.Properties.Name | Should -Not -Contain 'continue-on-error'
         $arrSteps = $objWorkflow.jobs.test.steps
-        $objHook = $arrSteps | Where-Object -Property name -CEQ 'Run the local nested Markdown hook'
-        $objHook.run | Should -BeExactly 'pre-commit run lint-nested-markdown --all-files'
-        $objTests = $arrSteps | Where-Object -Property name -CEQ 'Run downstream pytest'
-        $objTests.PSObject.Properties.Name | Should -Not -Contain 'if'
-        $objTests.run | Should -BeExactly 'python -m pytest -m "not upstream_template_only" -v -ra'
+        $arrHook = @($arrSteps | Where-Object -Property name -CEQ 'Run the local nested Markdown hook')
+        $arrTests = @($arrSteps | Where-Object -Property name -CEQ 'Run downstream pytest')
+        $arrReport = @($arrSteps | Where-Object -Property name -CEQ 'Require the generated Markdown regressions')
+        foreach ($arrRequiredStep in @($arrHook, $arrTests, $arrReport)) {
+            $arrRequiredStep.Count | Should -Be 1
+            $arrRequiredStep[0].PSObject.Properties.Name | Should -Not -Contain 'if'
+            $arrRequiredStep[0].PSObject.Properties.Name | Should -Not -Contain 'continue-on-error'
+        }
+        $arrHook[0].run | Should -BeExactly 'pre-commit run lint-nested-markdown --all-files'
+        $arrTests[0].run | Should -BeExactly 'python -m pytest -m "not upstream_template_only" -v -ra --junitxml="$RUNNER_TEMP/downstream-pytest.xml"'
+        $arrReport[0].shell | Should -BeExactly 'python'
     }
 
     It -Name 'Workflow Security applies strict checks on downstream CI' -Test {

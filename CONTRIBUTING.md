@@ -32,7 +32,7 @@ Use Node.js 24 or newer for development and builds. Use PowerShell 7 with Pester
 ```bash
 npm ci --ignore-scripts
 python -m pip install -r requirements-pre-commit.txt
-python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 pytest==9.0.3 yamllint==1.38.0
+python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 pytest==9.0.3
 pre-commit install
 ```
 
@@ -61,6 +61,12 @@ python -m pytest -m "not upstream_template_only" -ra
 ```
 
 The **Downstream pytest** pull request job runs the retained suite, including slow tests, and reports skips. It also runs the local nested Markdown pre-commit hook. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers. **Data CI** separately runs the schema-example and Copilot setup suites and fails on missing or skipped tests in either suite.
+
+On Ubuntu, install the same tools as the downstream job to exercise the generated YAML and rendered Markdown checks locally.
+
+```sh
+python -m pip install yamllint==1.38.0 cmarkgfm==2025.10.22 html5lib==1.1
+```
 
 **PowerShell analysis scope.** The local analyzer in `npm run validate` checks `.ps1` and `.psm1` files under `.github/scripts`, `src`, `planes`, `tests` and `tools`. When PowerShell CI runs, its candidate helper scans the repository, including hidden directories and `.psd1` files. It excludes Git metadata, `node_modules` and the analyzer settings file. The workflow reports unsafe paths as errors. Its push and pull request path filters can miss changes such as a new root script. Use the manual workflow for changes outside those filters. A local pass alone does not confirm the broader scan.
 

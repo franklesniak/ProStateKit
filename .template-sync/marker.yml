@@ -33,12 +33,12 @@ template_sync:
       reason: Regression tests for local Markdown targets, fragments and path confinement.
     - path: .github/workflows/build-bundle.yml
       reason: Project workflow. Owner approved only the Node.js 24 selector change for this sync.
+    - path: .github/workflows/downstream-pytest.yml
+      reason: Project pull request gate for the retained downstream pytest suite and local nested Markdown hook.
     - path: .github/workflows/fixture-compat.yml
       reason: Project workflow. Owner approved only the Node.js 24 selector change for this sync.
     - path: .github/workflows/release.yml
       reason: Project workflow governed by the ProStateKit specification.
-    - path: .github/workflows/downstream-pytest.yml
-      reason: Project pull request gate for the retained downstream pytest suite and local nested Markdown hook.
     - path: .github/workflows/validate.yml
       reason: Project workflow. Owner approved only the Node.js 24 selector change for this sync.
     - path: DSCv3-14-deck-spec.md
