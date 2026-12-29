@@ -586,15 +586,22 @@ function ConvertTo-PSScriptAnalyzerSingleLineText {
     # Converts text to a single physical output line.
     #
     # .DESCRIPTION
-    # Converts a value to a string and replaces carriage returns and newlines
-    # with spaces so plain console rendering emits one output line per finding.
+    # Doubles backslashes and encodes number signs in plain display text.
+    # Replaces control characters and Unicode line and paragraph separators
+    # with spaces. Treats a carriage return and line feed pair as one break.
     #
     # .PARAMETER Value
     # The value to convert. Null values are emitted as an empty string.
     #
     # .EXAMPLE
     # ConvertTo-PSScriptAnalyzerSingleLineText -Value "Line 1`nLine 2"
+    #
     # # Returns Line 1 Line 2
+    #
+    # .EXAMPLE
+    # ConvertTo-PSScriptAnalyzerSingleLineText -Value 'rule#2'
+    #
+    # # Returns rule\x232.
     #
     # .INPUTS
     # None. This function does not accept pipeline input.
@@ -607,9 +614,9 @@ function ConvertTo-PSScriptAnalyzerSingleLineText {
     # API surface. Parameters, return shape, and positional contract may
     # change without notice.
     #
-    # Version: 1.0.20260619.0
-    # Positional parameters are not supported.
+    # Version: 1.0.20261229.0
     #
+    # Positional parameters are not supported.
     [CmdletBinding(PositionalBinding = $false)]
     [OutputType([string])]
     param(
@@ -623,12 +630,9 @@ function ConvertTo-PSScriptAnalyzerSingleLineText {
         return ''
     }
 
-    $strSingleLineValue = [string]$Value
+    $strSingleLineValue = ([string]$Value).Replace('\', '\\').Replace('#', '\x23')
     $strSingleLineValue = $strSingleLineValue.Replace("`r`n", ' ')
-    $strSingleLineValue = $strSingleLineValue.Replace("`r", ' ')
-    $strSingleLineValue = $strSingleLineValue.Replace("`n", ' ')
-
-    return $strSingleLineValue
+    return ($strSingleLineValue -replace '[\p{Cc}\p{Zl}\p{Zp}]', ' ')
 }
 
 function ConvertTo-PSScriptAnalyzerPlainTextLine {
@@ -649,7 +653,13 @@ function ConvertTo-PSScriptAnalyzerPlainTextLine {
     #
     # .EXAMPLE
     # ConvertTo-PSScriptAnalyzerPlainTextLine -Finding $objFinding
+    #
     # # Returns a single-line diagnostic.
+    #
+    # .EXAMPLE
+    # ConvertTo-PSScriptAnalyzerPlainTextLine -Finding $objFinding -Path 'sample.ps1'
+    #
+    # # Displays the finding with the supplied path.
     #
     # .INPUTS
     # None. This function does not accept pipeline input.
@@ -662,9 +672,9 @@ function ConvertTo-PSScriptAnalyzerPlainTextLine {
     # API surface. Parameters, return shape, and positional contract may
     # change without notice.
     #
-    # Version: 1.0.20260619.0
-    # Positional parameters are not supported.
+    # Version: 1.0.20261229.0
     #
+    # Positional parameters are not supported.
     [CmdletBinding(PositionalBinding = $false)]
     [OutputType([string])]
     param(
@@ -698,7 +708,8 @@ function ConvertTo-PSScriptAnalyzerPlainTextLine {
     $strRuleName = ConvertTo-PSScriptAnalyzerSingleLineText -Value $Finding.RuleName
     $strMessage = ConvertTo-PSScriptAnalyzerSingleLineText -Value $Finding.Message
 
-    return ('PSScriptAnalyzer {0}: {1} [{2}] {3}' -f $Finding.DisplaySeverity, $strLocation, $strRuleName, $strMessage)
+    $strSeverity = ConvertTo-PSScriptAnalyzerSingleLineText -Value $Finding.DisplaySeverity
+    return ('PSScriptAnalyzer {0}: {1} [{2}] {3}' -f $strSeverity, $strLocation, $strRuleName, $strMessage)
 }
 
 function ConvertTo-PSScriptAnalyzerGitHubAnnotationCommand {
@@ -902,15 +913,21 @@ function Resolve-PSScriptAnalyzerAnnotationFormat {
     #
     # .DESCRIPTION
     # Resolves explicit annotation formats directly and auto-detects supported
-    # CI hosts from environment indicators. Auto mode fails closed when both
-    # GitHub Actions and Azure Pipelines indicators are present.
+    # CI hosts from environment indicators. Auto mode uses plain text when both
+    # GitHub Actions and Azure Pipelines indicators are true.
     #
     # .PARAMETER AnnotationFormat
     # The requested format: Auto, GitHubActions, AzurePipelines, or Plain.
     #
     # .EXAMPLE
     # Resolve-PSScriptAnalyzerAnnotationFormat -AnnotationFormat 'Auto'
+    #
     # # Returns the detected format, or Plain outside supported CI hosts.
+    #
+    # .EXAMPLE
+    # Resolve-PSScriptAnalyzerAnnotationFormat -AnnotationFormat 'Plain'
+    #
+    # # Returns Plain regardless of the host indicators.
     #
     # .INPUTS
     # None. This function does not accept pipeline input.
@@ -923,9 +940,9 @@ function Resolve-PSScriptAnalyzerAnnotationFormat {
     # API surface. Parameters, return shape, and positional contract may
     # change without notice.
     #
-    # Version: 1.0.20260619.0
-    # Positional parameters are not supported.
+    # Version: 1.0.20261229.0
     #
+    # Positional parameters are not supported.
     [CmdletBinding(PositionalBinding = $false)]
     [OutputType([string])]
     param(
@@ -954,7 +971,7 @@ function Resolve-PSScriptAnalyzerAnnotationFormat {
     $boolAzurePipelines = Test-PSScriptAnalyzerCiIndicator -Value $env:TF_BUILD
 
     if (($boolGitHubActions) -and ($boolAzurePipelines)) {
-        throw 'Both GITHUB_ACTIONS and TF_BUILD indicate supported CI hosts. Pass an explicit -AnnotationFormat value (GitHubActions, AzurePipelines, or Plain).'
+        return 'Plain'
     }
 
     if ($boolGitHubActions) {
@@ -1002,15 +1019,22 @@ function Resolve-PSScriptAnalyzerGate {
     # .PARAMETER AnnotationFormat
     # The annotation/output format to render. Supported values are Auto,
     # GitHubActions, AzurePipelines, and Plain. Auto uses GitHub Actions when
-    # GITHUB_ACTIONS indicates GitHub Actions, Azure Pipelines when TF_BUILD
-    # indicates Azure Pipelines, Plain when no supported CI host is detected,
-    # and fails closed if both supported CI indicators are present.
+    # only GITHUB_ACTIONS is true and Azure Pipelines when only TF_BUILD
+    # is true. Auto uses plain text when both or neither are true.
     #
     # .EXAMPLE
     # $objGate = Resolve-PSScriptAnalyzerGate -Mode 'first-adoption' -AnalyzerFinding $arrFinding
     # if ($objGate.ShouldFail) {
     #     exit 1
     # }
+    #
+    # # Returns a gate decision and exits with status 1 for blocking findings.
+    #
+    # .EXAMPLE
+    # $objGate = Resolve-PSScriptAnalyzerGate -Mode 'strict' -AnnotationFormat 'Plain'
+    # $objGate.ShouldFail
+    #
+    # # Returns false for an empty scan.
     #
     # .INPUTS
     # None. This function does not accept pipeline input.
@@ -1022,9 +1046,9 @@ function Resolve-PSScriptAnalyzerGate {
     # properties.
     #
     # .NOTES
-    # Version: 1.2.20260619.1
-    # Positional parameters are not supported.
+    # Version: 1.2.20261229.0
     #
+    # Positional parameters are not supported.
     [CmdletBinding(PositionalBinding = $false)]
     [OutputType([pscustomobject])]
     param(
@@ -1274,7 +1298,10 @@ function Resolve-PSScriptAnalyzerGate {
         if ($arrTopRule.Count -gt 0) {
             $strTopRuleSummary = (
                 $arrTopRule |
-                    ForEach-Object { '{0} ({1})' -f $_.RuleName, $_.Count }
+                    ForEach-Object {
+                        $strDisplayRule = ConvertTo-PSScriptAnalyzerSingleLineText -Value $_.RuleName
+                        '{0} ({1})' -f $strDisplayRule, $_.Count
+                    }
             ) -join '; '
             $listSummaryLine.Add(('Top rule findings: {0}.' -f $strTopRuleSummary))
         }
@@ -1282,7 +1309,10 @@ function Resolve-PSScriptAnalyzerGate {
         if ($arrTopFile.Count -gt 0) {
             $strTopFileSummary = (
                 $arrTopFile |
-                    ForEach-Object { '{0} ({1})' -f $_.ScriptPath, $_.Count }
+                    ForEach-Object {
+                        $strDisplayFile = ConvertTo-PSScriptAnalyzerSingleLineText -Value $_.ScriptPath
+                        '{0} ({1})' -f $strDisplayFile, $_.Count
+                    }
             ) -join '; '
             $listSummaryLine.Add(('Top files by findings: {0}.' -f $strTopFileSummary))
         }
@@ -1327,14 +1357,16 @@ function Resolve-PSScriptAnalyzerGate {
             $listIssueMarkdown.Add('')
             $listIssueMarkdown.Add('### Top Rules')
             foreach ($objRuleCount in $arrTopRule) {
-                $listIssueMarkdown.Add(('- `{0}`: {1}' -f $objRuleCount.RuleName, $objRuleCount.Count))
+                $strDisplayRule = ConvertTo-PSScriptAnalyzerSingleLineText -Value $objRuleCount.RuleName
+                $listIssueMarkdown.Add(('- `{0}`: {1}' -f $strDisplayRule, $objRuleCount.Count))
             }
         }
         if ($arrTopFile.Count -gt 0) {
             $listIssueMarkdown.Add('')
             $listIssueMarkdown.Add('### Top Files')
             foreach ($objFileCount in $arrTopFile) {
-                $listIssueMarkdown.Add(('- `{0}`: {1}' -f $objFileCount.ScriptPath, $objFileCount.Count))
+                $strDisplayFile = ConvertTo-PSScriptAnalyzerSingleLineText -Value $objFileCount.ScriptPath
+                $listIssueMarkdown.Add(('- `{0}`: {1}' -f $strDisplayFile, $objFileCount.Count))
             }
         }
         $listIssueMarkdown.Add('')

@@ -241,16 +241,31 @@ Describe "Resolve-PSScriptAnalyzerGate" {
             $objResult.AnnotationCommands[0] | Should -Match '^##vso\[task\.logissue type=warning;'
         }
 
-        It "Fails closed when Auto mode sees conflicting CI host indicators" {
+        It "Uses plain text and preserves gate decisions when both CI indicators are true" {
             # Arrange
             $env:GITHUB_ACTIONS = 'true'
             $env:TF_BUILD = 'True'
             $objFinding = Get-SyntheticAnalyzerFinding -Severity 'Warning'
 
-            # Act / Assert
-            {
-                Resolve-PSScriptAnalyzerGate -Mode 'strict' -AnalyzerFinding @($objFinding)
-            } | Should -Throw -ExpectedMessage '*Pass an explicit -AnnotationFormat value*'
+            $objInformation = Get-SyntheticAnalyzerFinding -Severity 'Information'
+
+            # Act
+            $objWarningGate = Resolve-PSScriptAnalyzerGate -Mode 'strict' -AnalyzerFinding @($objFinding)
+            $objInformationGate = Resolve-PSScriptAnalyzerGate -Mode 'strict' -AnalyzerFinding @($objInformation)
+
+            # Assert
+            $objWarningGate.AnnotationFormat | Should -Be 'Plain'
+            $objWarningGate.AnnotationCommands | Should -Not -BeNullOrEmpty
+            ($objWarningGate.AnnotationCommands -is [string[]]) | Should -BeTrue
+            $objWarningGate.AnnotationCommands.Count | Should -Be 1
+            $objWarningGate.AnnotationCommands[0] | Should -Match '^PSScriptAnalyzer Warning: '
+            $objWarningGate.ShouldFail | Should -BeTrue
+            $objInformationGate.AnnotationFormat | Should -Be 'Plain'
+            $objInformationGate.AnnotationCommands | Should -Not -BeNullOrEmpty
+            ($objInformationGate.AnnotationCommands -is [string[]]) | Should -BeTrue
+            $objInformationGate.AnnotationCommands.Count | Should -Be 1
+            $objInformationGate.AnnotationCommands[0] | Should -Match '^PSScriptAnalyzer Information: '
+            $objInformationGate.ShouldFail | Should -BeFalse
         }
     }
 
@@ -639,6 +654,93 @@ Describe "Resolve-PSScriptAnalyzerGate" {
             $objResult.Findings.Count | Should -Be 1
             $objResult.Findings[0].AzureSourcePath | Should -Be '/agent/_work/1/s/src/tools/Demo.ps1'
             $objResult.AnnotationCommands[0] | Should -Match 'sourcepath=/agent/_work/1/s/src/tools/Demo\.ps1;'
+        }
+
+        It "Encodes plain findings, summaries and issue text while preserving structured data" {
+            # Arrange
+            $strRule = 'Rule#1' + [char]0x2028 + 'Example'
+            $strMessage = 'note\x23#2' + [char]0x85 + [char]0x2029 + 'end'
+            $hashtableFinding = @{
+                RuleName = $strRule
+                ScriptPath = 'src/a#1.ps1'
+                Message = $strMessage
+            }
+            $objFinding = Get-SyntheticAnalyzerFinding @hashtableFinding
+
+            # Act
+            $hashtableGate = @{
+                Mode = 'strict'
+                AnnotationFormat = 'Plain'
+                AnalyzerFinding = @($objFinding)
+            }
+            $objGate = Resolve-PSScriptAnalyzerGate @hashtableGate
+
+            # Assert
+            $strExpected = 'PSScriptAnalyzer Warning: src/a\x231.ps1:5:9 [Rule\x231 Example] note\\x23\x232  end'
+            $objGate.AnnotationCommands | Should -Not -BeNullOrEmpty
+            ($objGate.AnnotationCommands -is [string[]]) | Should -BeTrue
+            $objGate.AnnotationCommands.Count | Should -Be 1
+            $objGate.AnnotationCommands[0] | Should -BeExactly $strExpected
+            $objGate.SummaryLines | Should -Not -BeNullOrEmpty
+            ($objGate.SummaryLines -is [string[]]) | Should -BeTrue
+            ($objGate.SummaryLines -ccontains 'Top rule findings: Rule\x231 Example (1).') | Should -BeTrue
+            ($objGate.SummaryLines -ccontains 'Top files by findings: src/a\x231.ps1 (1).') | Should -BeTrue
+            $objGate.IssueReadyMarkdown | Should -Not -BeNullOrEmpty
+            ($objGate.IssueReadyMarkdown -is [string[]]) | Should -BeTrue
+            ($objGate.IssueReadyMarkdown -ccontains '- `Rule\x231 Example`: 1') | Should -BeTrue
+            ($objGate.IssueReadyMarkdown -ccontains '- `src/a\x231.ps1`: 1') | Should -BeTrue
+            $objGate.TopRules.Count | Should -Be 1
+            $objGate.TopRules[0].RuleName | Should -BeExactly $strRule
+            $objGate.TopFiles.Count | Should -Be 1
+            $objGate.TopFiles[0].ScriptPath | Should -BeExactly 'src/a#1.ps1'
+            $objGate.Findings.Count | Should -Be 1
+            $objGate.Findings[0].Message | Should -BeExactly $strMessage
+            $objGate.ShouldFail | Should -BeTrue
+        }
+
+        It "Encodes unknown severity labels while retaining the blocking finding" {
+            # Arrange
+            $strSeverity = "Audit#1`nextra"
+            $objFinding = Get-SyntheticAnalyzerFinding -Severity $strSeverity
+
+            # Act
+            $hashtableGate = @{
+                Mode = 'first-adoption'
+                AnnotationFormat = 'Plain'
+                AnalyzerFinding = @($objFinding)
+            }
+            $objGate = Resolve-PSScriptAnalyzerGate @hashtableGate
+
+            # Assert
+            $objGate.AnnotationCommands | Should -Not -BeNullOrEmpty
+            ($objGate.AnnotationCommands -is [string[]]) | Should -BeTrue
+            $objGate.AnnotationCommands.Count | Should -Be 1
+            $objGate.AnnotationCommands[0] | Should -Match '^PSScriptAnalyzer Unknown \(Audit\\x231 extra\): '
+            $objGate.Findings.Count | Should -Be 1
+            $objGate.Findings[0].OriginalSeverity | Should -BeExactly $strSeverity
+            $objGate.ShouldFail | Should -BeTrue
+        }
+
+        It "Uses the same plain encoding for Azure informational findings" {
+            # Arrange
+            $objFinding = Get-SyntheticAnalyzerFinding -Severity 'Information' -Message 'note#1'
+
+            # Act
+            $hashtableGate = @{
+                Mode = 'strict'
+                AnnotationFormat = 'AzurePipelines'
+                AnalyzerFinding = @($objFinding)
+            }
+            $objGate = Resolve-PSScriptAnalyzerGate @hashtableGate
+
+            # Assert
+            $objGate.AnnotationCommands | Should -Not -BeNullOrEmpty
+            ($objGate.AnnotationCommands -is [string[]]) | Should -BeTrue
+            $objGate.AnnotationCommands.Count | Should -Be 1
+            $objGate.AnnotationCommands[0] | Should -Match '^PSScriptAnalyzer Information: .*note\\x231$'
+            $objGate.Findings.Count | Should -Be 1
+            $objGate.Findings[0].Message | Should -BeExactly 'note#1'
+            $objGate.ShouldFail | Should -BeFalse
         }
 
         It "Renders plain output as a single line per finding" {

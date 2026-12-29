@@ -3,9 +3,10 @@ function ConvertTo-PSScriptAnalyzerCandidateSingleLineText {
     # Converts candidate text to one physical output line.
     #
     # .DESCRIPTION
-    # Converts a value to a string and escapes carriage returns and newlines so
-    # candidate diagnostics can be rendered safely in console logs, Markdown,
-    # and CI command payloads without changing the structured candidate data.
+    # Doubles backslashes and encodes number signs in plain display text.
+    # Shows carriage returns and line feeds as escapes and replaces other
+    # control characters and Unicode line and paragraph separators with spaces.
+    # Leaves the underlying path and structured candidate data unchanged.
     #
     # .PARAMETER Value
     # The value to render. Null values are emitted as an empty string.
@@ -14,6 +15,11 @@ function ConvertTo-PSScriptAnalyzerCandidateSingleLineText {
     # ConvertTo-PSScriptAnalyzerCandidateSingleLineText -Value "a`nb"
     #
     # # Returns a\nb.
+    #
+    # .EXAMPLE
+    # ConvertTo-PSScriptAnalyzerCandidateSingleLineText -Value 'step#2'
+    #
+    # # Returns step\x232.
     #
     # .INPUTS
     # None. This function does not accept pipeline input.
@@ -26,9 +32,9 @@ function ConvertTo-PSScriptAnalyzerCandidateSingleLineText {
     # API surface. Parameters, return shape, and positional contract may
     # change without notice.
     #
-    # Version: 1.0.20260701.0
-    # Positional parameters are not supported.
+    # Version: 1.0.20261229.0
     #
+    # Positional parameters are not supported.
     [CmdletBinding(PositionalBinding = $false)]
     [OutputType([string])]
     param(
@@ -42,11 +48,11 @@ function ConvertTo-PSScriptAnalyzerCandidateSingleLineText {
         return ''
     }
 
-    $strValue = [string]$Value
+    $strValue = ([string]$Value).Replace('\', '\\').Replace('#', '\x23')
     $strValue = $strValue.Replace("`r", '\r')
     $strValue = $strValue.Replace("`n", '\n')
 
-    return $strValue
+    return ($strValue -replace '[\p{Cc}\p{Zl}\p{Zp}]', ' ')
 }
 
 function ConvertTo-PSScriptAnalyzerCandidateGitHubCommandValue {
@@ -1341,6 +1347,12 @@ function ConvertTo-PSScriptAnalyzerCandidateSummaryLine {
     #
     # # Streams one or more summary lines.
     #
+    # .EXAMPLE
+    # $objEmpty = Get-PSScriptAnalyzerCandidateSummary -Candidate @()
+    # ConvertTo-PSScriptAnalyzerCandidateSummaryLine -CandidateSummary $objEmpty
+    #
+    # # Reports zero selected, excluded and unsafe paths.
+    #
     # .INPUTS
     # None. This function does not accept pipeline input.
     #
@@ -1352,9 +1364,9 @@ function ConvertTo-PSScriptAnalyzerCandidateSummaryLine {
     # API surface. Parameters, return shape, and positional contract may
     # change without notice.
     #
-    # Version: 1.0.20260701.0
-    # Positional parameters are not supported.
+    # Version: 1.0.20261229.0
     #
+    # Positional parameters are not supported.
     [CmdletBinding(PositionalBinding = $false)]
     [OutputType([string])]
     param(
@@ -1386,7 +1398,10 @@ function ConvertTo-PSScriptAnalyzerCandidateSummaryLine {
             $CandidateSummary.PolicyExcluded |
                 Group-Object -Property ReasonCode |
                 Sort-Object -Property @{ Expression = 'Count'; Descending = $true }, Name |
-                ForEach-Object { '{0} ({1})' -f $_.Name, $_.Count }
+                ForEach-Object {
+                    $strReason = ConvertTo-PSScriptAnalyzerCandidateSingleLineText -Value $_.Name
+                    '{0} ({1})' -f $strReason, $_.Count
+                }
         )
         'Policy-excluded reason counts: {0}.' -f ($arrReasonCount -join '; ')
 

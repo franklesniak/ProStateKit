@@ -313,6 +313,40 @@ Describe "Resolve-PSScriptAnalyzerCandidate" {
         }
     }
 
+    It "Distinguishes literal escapes from encoded values on a single line" {
+        # Arrange
+        $strText = 'dir\x23#1' + [char]0x85 + [char]0x2028 + [char]0x2029 + "#2`r`n"
+
+        # Act
+        $strDisplay = ConvertTo-PSScriptAnalyzerCandidateSingleLineText -Value $strText
+
+        # Assert
+        $strDisplay | Should -BeExactly 'dir\\x23\x231   \x232\r\n'
+    }
+
+    It "Encodes grouped reasons and example paths without changing candidate data" {
+        # Arrange
+        $strReason = 'Policy#1' + [char]0x2028 + 'Example'
+        $hashtableCandidate = @{
+            CandidateFullName = '/repo/lib#1.ps1'
+            RepositoryRelativePath = 'lib#1.ps1'
+            OutcomeCategory = 'policy-excluded'
+            ReasonCode = $strReason
+        }
+        $objCandidate = ConvertTo-PSScriptAnalyzerCandidateRecord @hashtableCandidate
+
+        # Act
+        $objSummary = Get-PSScriptAnalyzerCandidateSummary -Candidate @($objCandidate)
+        $arrLine = @(ConvertTo-PSScriptAnalyzerCandidateSummaryLine -CandidateSummary $objSummary)
+
+        # Assert
+        $objSummary.PolicyExcluded.Count | Should -Be 1
+        $objSummary.PolicyExcluded[0].ReasonCode | Should -BeExactly $strReason
+        $objSummary.PolicyExcluded[0].RepositoryRelativePath | Should -BeExactly 'lib#1.ps1'
+        ($arrLine -ccontains 'Policy-excluded reason counts: Policy\x231 Example (1).') | Should -BeTrue
+        ($arrLine -ccontains 'Policy-excluded candidates: 1 (examples: lib\x231.ps1).') | Should -BeTrue
+    }
+
     It "Fails closed when a candidate has an unexpected OutcomeCategory" {
         # Arrange
         $objCandidate = [pscustomobject]@{ OutcomeCategory = 'unexpected-category' }

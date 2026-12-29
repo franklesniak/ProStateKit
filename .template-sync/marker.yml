@@ -123,12 +123,22 @@ template_sync:
       reason: >-
         tailored. Check profile validator presence against selected modules. Test diagnostic
         redaction for each retained validator and reject an unexpected profile script.
+    - path: src/tools/Resolve-PSScriptAnalyzerCandidate.ps1
+      default_decision: MERGE
+      reason: tailored. Encode plain candidate diagnostics without changing file selection or stored paths.
+    - path: tests/PowerShell/Resolve-PSScriptAnalyzerCandidate.Tests.ps1
+      default_decision: MERGE
+      reason: tailored. Verify plain candidate output and unchanged structured records.
     - path: src/tools/Resolve-PSScriptAnalyzerGate.ps1
       default_decision: MERGE
-      reason: tailored. Recommend temporary adoption only for warnings without blocking errors or unknown severity.
+      reason: >-
+        tailored. Recommend temporary adoption only for warnings without blocking errors or unknown severity.
+        Encode plain diagnostics and use plain output when automatic host detection conflicts.
     - path: tests/PowerShell/Resolve-PSScriptAnalyzerGate.Tests.ps1
       default_decision: MERGE
-      reason: tailored. Require strict recommendations for informational findings in both modes.
+      reason: >-
+        tailored. Require strict recommendations for informational findings in both modes.
+        Verify plain output, host selection and unchanged finding data.
     - path: tests/test_materialize_downstream_adoption.py
       default_decision: MERGE
       reason: >-
