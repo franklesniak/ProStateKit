@@ -2202,7 +2202,7 @@ for (const [jobName, job] of Object.entries(document.toJS()?.jobs ?? {})) {
         const annotation = valueEnd === undefined ? '' : source.slice(valueEnd).split(/\r?\n/, 1)[0];
         const pin = reference.slice('actions/checkout@'.length);
         if (!/^[0-9a-f]{40}$/.test(pin) || !/^[ \t]+#[ \t]+v\d+\.\d+\.\d+[ \t]*$/.test(annotation)) {
-            errors.push("Job '" + jobName + "', step " + (index + 1) + ': expected a full checkout SHA and release annotation.');
+            errors.push(`Job '${jobName}', step ${index + 1}: expected a full checkout SHA and release annotation.`);
         }
     }
 }
