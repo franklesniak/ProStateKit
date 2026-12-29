@@ -1,12 +1,12 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-Installs and imports the exact Gallery Pester release in the validation process.
+Installs and imports the exact Gallery Pester release in the Linux CI process.
 
 .DESCRIPTION
-Checks the official Gallery repository, installs the requested stable release
-for the current user, and verifies the installation and loaded module before
-the caller runs tests.
+Checks the official Gallery repository on the Ubuntu CI runner, installs the
+requested stable release for the current user, and verifies the installation
+and loaded module before the caller runs tests.
 
 .PARAMETER RequiredVersion
 The exact stable Pester version selected by the CI job.
@@ -32,6 +32,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+if (-not $IsLinux) {
+    throw 'This Pester installer is for the Linux project CI jobs.'
+}
+
 $strGallerySource = 'https://www.powershellgallery.com/api/v2'
 $objGallery = Get-PSRepository -Name PSGallery -ErrorAction Stop
 if ($objGallery.SourceLocation.TrimEnd('/') -cne $strGallerySource) {
@@ -40,18 +44,8 @@ if ($objGallery.SourceLocation.TrimEnd('/') -cne $strGallerySource) {
 
 Install-Module -Name Pester -RequiredVersion $RequiredVersion.ToString() -Repository PSGallery -Scope CurrentUser -Force -ErrorAction Stop
 
-if ($IsWindows) {
-    $strDocuments = [Environment]::GetFolderPath('MyDocuments')
-    if (-not $strDocuments) {
-        $strDocuments = Join-Path -Path ([Environment]::GetFolderPath('UserProfile')) -ChildPath 'Documents'
-    }
-    $strUserModules = Join-Path -Path $strDocuments -ChildPath 'PowerShell/Modules'
-    $objComparison = [StringComparison]::OrdinalIgnoreCase
-} else {
-    $strUserModules = [System.Management.Automation.Platform]::SelectProductNameForDirectory('USER_MODULES')
-    $objComparison = [StringComparison]::Ordinal
-}
-
+$strUserModules = [System.Management.Automation.Platform]::SelectProductNameForDirectory('USER_MODULES')
+$objComparison = [StringComparison]::Ordinal
 $strPesterLocation = Join-Path -Path (Join-Path -Path $strUserModules -ChildPath 'Pester') -ChildPath $RequiredVersion.ToString()
 $arrInstallations = @(
     Get-InstalledModule -Name Pester -RequiredVersion $RequiredVersion.ToString() -ErrorAction Stop |

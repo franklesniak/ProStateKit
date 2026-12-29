@@ -69,9 +69,7 @@ jobs:
 
       - name: Run repository validation
         shell: pwsh
-        run: |
-          ./tools/Install-CiPester.ps1 -RequiredVersion $env:PESTER_VERSION
-          ./tools/Invoke-Validation.ps1 -SkipPreCommit
+        run: npm run validate -- -SkipPreCommit -CiPesterVersion $env:PESTER_VERSION
 
       - name: Run pre-commit
         run: pre-commit run --all-files

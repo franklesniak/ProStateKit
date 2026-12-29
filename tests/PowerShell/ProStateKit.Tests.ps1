@@ -2313,7 +2313,7 @@ console.log(JSON.stringify({ errors, credentialErrors }));
             'node-version: "24"',
             'npm ci --ignore-scripts',
             'Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser',
-            './tools/Invoke-Validation.ps1 -SkipPreCommit',
+            'npm run validate -- -SkipPreCommit -CiPesterVersion $env:PESTER_VERSION',
             'pre-commit run --all-files'
         )
 
@@ -2492,7 +2492,6 @@ jobs:
             'tests/**',
             'node-version: "24"',
             'npm ci --ignore-scripts',
-            'tools/Install-CiPester.ps1',
             './src/tools/Invoke-SchemaLint.ps1',
             'Invoke-Pester -Path tests/PowerShell -Output Detailed -PassThru',
             'if ($result.FailedCount -gt 0)',
@@ -2502,6 +2501,10 @@ jobs:
         foreach ($requiredTerm in $requiredTerms) {
             $workflow | Should -Match ([regex]::Escape($requiredTerm))
         }
+
+        $objFixtureWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $workflowPath
+        $objFixtureWorkflow.on.push.paths | Should -Contain 'tools/Install-CiPester.ps1'
+        $objFixtureWorkflow.on.pull_request.paths | Should -Contain 'tools/Install-CiPester.ps1'
     }
 
     It -Name 'Validate installs and checks the same Python and pre-commit runner as Pre-commit CI' -Test {
@@ -2522,8 +2525,18 @@ jobs:
     }
 
     It -Name '<Workflow> loads the shared Pester pin before running validation' -ForEach @(
-        @{ Workflow = 'validate.yml'; Job = 'validate'; Step = 'Run repository validation'; NextCommand = './tools/Invoke-Validation.ps1 -SkipPreCommit' }
-        @{ Workflow = 'fixture-compat.yml'; Job = 'fixtures'; Step = 'Validate schemas and fixtures'; NextCommand = './src/tools/Invoke-SchemaLint.ps1' }
+        @{
+            Workflow = 'validate.yml'
+            Job = 'validate'
+            Step = 'Run repository validation'
+            Commands = @('npm run validate -- -SkipPreCommit -CiPesterVersion $env:PESTER_VERSION')
+        }
+        @{
+            Workflow = 'fixture-compat.yml'
+            Job = 'fixtures'
+            Step = 'Validate schemas and fixtures'
+            Commands = @('./tools/Install-CiPester.ps1 -RequiredVersion $env:PESTER_VERSION', './src/tools/Invoke-SchemaLint.ps1')
+        }
     ) -Test {
         $strProjectPath = Join-Path -Path $script:repoRoot -ChildPath ".github/workflows/$Workflow"
         $strSharedPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/powershell-ci.yml'
@@ -2532,10 +2545,7 @@ jobs:
         $objProject.env.PESTER_VERSION | Should -BeExactly $objShared.env.PESTER_VERSION
         $objRun = $objProject.steps | Where-Object -Property name -CEQ $Step
         $objRun.shell | Should -BeExactly 'pwsh'
-        @($objRun.run -split '\r?\n')[0..1] | Should -Be @(
-            './tools/Install-CiPester.ps1 -RequiredVersion $env:PESTER_VERSION',
-            $NextCommand
-        )
+        $objRun.run.TrimEnd() -split '\r?\n' | Select-Object -First $Commands.Count | Should -Be $Commands
     }
 
     It -Name 'PowerShell CI keeps analyzer and cross-platform Pester gates' -Test {

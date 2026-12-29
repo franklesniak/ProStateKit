@@ -1,8 +1,39 @@
+<#
+.SYNOPSIS
+Runs the repository validation checks.
+
+.PARAMETER RepositoryRoot
+Root of the checkout to validate. Defaults to the repository containing this script.
+
+.PARAMETER SkipPreCommit
+Skips the pre-commit phase when the caller runs it separately.
+
+.PARAMETER CiPesterVersion
+Exact Pester version to install and verify in this process for Linux CI.
+
+.EXAMPLE
+./tools/Invoke-Validation.ps1
+
+.EXAMPLE
+./tools/Invoke-Validation.ps1 -SkipPreCommit -CiPesterVersion 6.2.0
+
+.INPUTS
+None. This script does not accept pipeline input.
+
+.OUTPUTS
+Validation command output.
+
+.NOTES
+Version: 1.0.20261229.0
+#>
 [CmdletBinding()]
 param(
     [string] $RepositoryRoot = (Split-Path -Path $PSScriptRoot -Parent),
 
-    [switch] $SkipPreCommit
+    [switch] $SkipPreCommit,
+
+    # Install and verify Pester in this process when invoked by Linux CI.
+    [version] $CiPesterVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,6 +84,9 @@ try {
         throw [System.InvalidOperationException]::new('PSScriptAnalyzer failed.')
     }
 
+    if ($null -ne $CiPesterVersion) {
+        & (Join-Path -Path $PSScriptRoot -ChildPath 'Install-CiPester.ps1') -RequiredVersion $CiPesterVersion
+    }
     $pesterResult = Invoke-Pester -Path 'tests/PowerShell' -Output Detailed -PassThru
     if ($pesterResult.FailedCount -gt 0) {
         throw [System.InvalidOperationException]::new('Pester tests failed.')
