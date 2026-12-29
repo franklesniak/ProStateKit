@@ -76,7 +76,7 @@ BeforeAll {
         $PSNativeCommandUseErrorActionPreference = $false
         $arrOutput = & node $script:guardrailYamlReader $LiteralPath 2>&1
         if ($LASTEXITCODE -ne 0) {
-            throw "Guardrail YAML reader exited with code ${LASTEXITCODE}: $($arrOutput -join [Environment]::NewLine)"
+            throw "Guardrail YAML reader exited with code $LASTEXITCODE for '${LiteralPath}': $($arrOutput -join [Environment]::NewLine)"
         }
         # PowerShell emits redirected native stderr as ErrorRecord objects.
         $arrJson = $arrOutput | Where-Object -FilterScript { $_ -is [string] }
@@ -2249,7 +2249,7 @@ Describe -Name 'Guardrail YAML reader' -Fixture {
         @{ Kind = 'empty'; Content = ''; Diagnostic = 'The YAML document is empty.' }
         @{ Kind = 'missing'; Content = $null; Diagnostic = 'ENOENT' }
     ) -Test {
-        $strPath = Join-Path -Path $TestDrive -ChildPath "$Kind fixture.yaml"
+        $strPath = Join-Path -Path $TestDrive -ChildPath "$Kind $([char]0x00E9) fixture.yaml"
         if ($null -ne $Content) {
             Set-Content -LiteralPath $strPath -Value $Content -Encoding utf8 -NoNewline
         }
@@ -2257,7 +2257,7 @@ Describe -Name 'Guardrail YAML reader' -Fixture {
         $PSNativeCommandUseErrorActionPreference = $true
         $strPathPattern = [WildcardPattern]::Escape($strPath)
         { Read-ProStateKitGuardrailYaml -LiteralPath $strPath } |
-            Should -Throw -ExpectedMessage "*exited with code 1:*$strPathPattern*$Diagnostic*"
+            Should -Throw -ExpectedMessage "*exited with code 1 for '${strPathPattern}':*$Diagnostic*"
     }
 }
 
