@@ -2191,6 +2191,7 @@ const document = yaml.parseDocument(source);
 if (document.errors.length) throw document.errors[0];
 
 const errors = [];
+const credentialErrors = [];
 let actionCount = 0;
 for (const [jobName, job] of Object.entries(document.toJS()?.jobs ?? {})) {
     for (const [index, step] of (job.steps ?? []).entries()) {
@@ -2204,13 +2205,17 @@ for (const [jobName, job] of Object.entries(document.toJS()?.jobs ?? {})) {
         const valueEnd = uses?.range?.[1];
         const annotation = valueEnd === undefined ? '' : source.slice(valueEnd).split(/\r?\n/, 1)[0];
         const pin = reference.slice(action.length + 1);
+        const location = `Job '${jobName}', step ${index + 1}:`;
         if (!/^[0-9a-f]{40}$/.test(pin) || !/^[ \t]+#[ \t]+v\d+\.\d+\.\d+[ \t]*$/.test(annotation)) {
-            errors.push(`Job '${jobName}', step ${index + 1}: expected a full SHA and release annotation for ${action}.`);
+            errors.push(`${location} expected a full SHA and release annotation for ${action}.`);
+        }
+        if (action === 'actions/checkout' && step.with?.['persist-credentials'] !== false) {
+            credentialErrors.push(`${location} expected persist-credentials: false for ${action}.`);
         }
     }
 }
 if (actionCount === 0) errors.push(`Expected at least one ${action} step.`);
-console.log(JSON.stringify({ errors }));
+console.log(JSON.stringify({ errors, credentialErrors }));
 '@
     }
 
@@ -2236,13 +2241,11 @@ console.log(JSON.stringify({ errors }));
         foreach ($requiredTerm in $requiredTerms) {
             $workflow | Should -Match ([regex]::Escape($requiredTerm))
         }
-        foreach ($strActionName in @('actions/checkout', 'actions/setup-python')) {
-            $strPinResult = $workflow |
-                & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $strActionName
-            $LASTEXITCODE | Should -Be 0 -Because $strActionName
-            $arrPinErrors = ($strPinResult | ConvertFrom-Json).errors
-            $arrPinErrors | Should -BeNullOrEmpty -Because ($arrPinErrors -join ', ')
-        }
+        $strPinResult = $workflow |
+            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule 'actions/setup-python'
+        $LASTEXITCODE | Should -Be 0
+        $arrPinErrors = ($strPinResult | ConvertFrom-Json).errors
+        $arrPinErrors | Should -BeNullOrEmpty -Because ($arrPinErrors -join ', ')
     }
 
     It -Name 'Action pin guardrail accepts annotated <ActionName> pins in both step layouts' -ForEach @(
@@ -2316,15 +2319,47 @@ jobs:
         ($strResult | ConvertFrom-Json).errors | Should -Be @("Expected at least one $ActionName step.")
     }
 
-    It -Name 'Project workflows pin every Setup Node.js step by an annotated commit SHA' -Test {
+    It -Name 'Checkout guardrail requires disabled credential persistence on each checkout' -Test {
+        $strWorkflow = @'
+jobs:
+  checkout:
+    steps:
+      - uses: actions/checkout@PIN # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@PIN # v7.0.1
+      - uses: actions/checkout@PIN # v7.0.1
+        with:
+          persist-credentials: true
+      - uses: actions/checkout@PIN # v7.0.1
+        with:
+          persist-credentials: 'false'
+'@
+
+        $strResult = $strWorkflow.Replace('PIN', ('a' * 40)) |
+            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule 'actions/checkout'
+        $LASTEXITCODE | Should -Be 0
+        $objResult = $strResult | ConvertFrom-Json
+        $objResult.errors | Should -BeNullOrEmpty
+        $objResult.credentialErrors | Should -Be @(
+            "Job 'checkout', step 2: expected persist-credentials: false for actions/checkout."
+            "Job 'checkout', step 3: expected persist-credentials: false for actions/checkout."
+            "Job 'checkout', step 4: expected persist-credentials: false for actions/checkout."
+        )
+    }
+
+    It -Name 'Project workflows pin actions and disable checkout credential persistence' -Test {
         foreach ($strWorkflowName in @('validate.yml', 'build-bundle.yml', 'fixture-compat.yml')) {
             $strWorkflowPath = Join-Path -Path $script:repoRoot -ChildPath ".github/workflows/$strWorkflowName"
             $strWorkflow = Get-Content -LiteralPath $strWorkflowPath -Raw
-            $strResult = $strWorkflow |
-                & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule 'actions/setup-node'
-            $LASTEXITCODE | Should -Be 0 -Because $strWorkflowName
-            $arrPinErrors = ($strResult | ConvertFrom-Json).errors
-            $arrPinErrors | Should -BeNullOrEmpty -Because ("$strWorkflowName " + ($arrPinErrors -join ', '))
+            foreach ($strActionName in @('actions/checkout', 'actions/setup-node')) {
+                $strResult = $strWorkflow |
+                    & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $strActionName
+                $LASTEXITCODE | Should -Be 0 -Because "$strWorkflowName checks $strActionName"
+                $objResult = $strResult | ConvertFrom-Json
+                $arrPolicyErrors = $objResult.errors + $objResult.credentialErrors
+                $arrPolicyErrors | Should -BeNullOrEmpty -Because ("$strWorkflowName " + ($arrPolicyErrors -join ', '))
+            }
         }
     }
 
@@ -3733,7 +3768,9 @@ Describe -Name 'Validation command guardrails' -Fixture {
             ConvertFrom-Json
 
         $package.engines.node | Should -Be '>=24.0.0'
-        $package.dependencies.'js-yaml' | Should -Be '^4.1.1'
+        $strYamlRange = $package.dependencies.'js-yaml'
+        $strYamlRange | Should -MatchExactly '^\^4\.[0-9]+\.[0-9]+$'
+        [version]($strYamlRange.Substring(1)) | Should -BeGreaterOrEqual ([version] '4.3.2') -Because 'GHSA-2883-xcg3-v3hh'
         $package.scripts.'lint:md' |
             Should -Be 'markdownlint-cli2 "**/*.md" "#node_modules" "#.pre-commit-cache" "#.npm-cache" "#.pip-cache"'
         $package.scripts.'lint:md:nested' |
