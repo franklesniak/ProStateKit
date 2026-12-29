@@ -243,3 +243,27 @@ jobs:
 
       - name: Run validate-workflow-security
         run: pre-commit run validate-workflow-security --all-files
+
+      # template-sync: begin template-sync-support-only
+      - name: Test schema examples and Copilot setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/data-tests.XXXXXXXX")
+          python -m venv "$work/venv"
+          source "$work/venv/bin/activate"
+          export PIP_NO_CACHE_DIR=1
+          python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 pytest==9.0.3
+          for file in tests/test_schema_examples.py tests/test_copilot_setup.py; do
+            report="$work/$(basename "$file").xml"
+            python -m pytest -m "not upstream_template_only" --junitxml="$report" "$file"
+            python - "$report" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          cases = ElementTree.parse(sys.argv[1]).findall(".//testcase")
+          if not cases or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit(f"Missing or skipped tests in {sys.argv[1]}")
+          PY
+          done
+      # template-sync: end template-sync-support-only

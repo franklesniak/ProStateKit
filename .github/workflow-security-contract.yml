@@ -171,6 +171,9 @@ workflows:
             run_sha256: f674595cf0967989eabe8547438ef3ff0659a26ae53b769b739919fdb2ec0eba
           - name: Run validate-workflow-security
             run_sha256: d3acbdb315ae6060e5e91cf50ae449d92a948fc43c4692ffff31fa4d466d854b
+          - name: Test schema examples and Copilot setup
+            shell: bash
+            run_sha256: 399deaa24b7be359ae4b14ac13233477f79c6ccb40a50042b2f68553b492c2ea
   .github/workflows/markdownlint.yml:
     events:
       push:
@@ -351,6 +354,9 @@ workflows:
       contents: read
     defaults: {}
     env: {}
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name != 'pull_request' && github.run_id || 'current' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     jobs:
       pre-commit:
         controls:
