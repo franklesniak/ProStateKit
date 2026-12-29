@@ -22,6 +22,14 @@
 - [ ] I have run `pre-commit run --all-files` locally or verified equivalent CI/pre-commit checks passed
 - [ ] I have reviewed and committed all auto-fixes made by pre-commit hooks
 
+### Data, Schemas and Workflows
+
+- [ ] I ran the applicable data checks with pre-commit and verified that files and fixtures contain no personal data, secrets or production credentials.
+- [ ] For each changed schema, I updated matching valid and invalid fixtures in the same commit unless protected-file isolation required separate commits in this change. I ran the applicable PowerShell tests.
+- [ ] For nested schema examples, I ran `pytest tests/test_schema_examples.py -v`.
+- [ ] For changes to schema hooks, I reviewed the validation documentation and obtained approval for any protected edits.
+- [ ] For workflow changes, I ran `pre-commit run actionlint --all-files`.
+
 ### PowerShell
 
 - [ ] PSScriptAnalyzer passes locally or in CI

@@ -5,7 +5,7 @@
 
 - **Status:** Active
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-03
+- **Last Updated:** 2026-12-29
 - **Scope:** Contribution expectations for ProStateKit source, docs, schemas, validation, and evidence examples.
 - **Related:** [Repository Instructions](.github/copilot-instructions.md), [Execution Contract](docs/contract.md), [Evidence Schema](docs/evidence-schema.md)
 
@@ -25,26 +25,44 @@ Thank you for contributing. ProStateKit is a preview starter kit, so contributio
 
 ## Development Setup
 
-Install Node.js dependencies for markdown tooling:
+These instructions cover a full ProStateKit checkout with GitHub Actions, template sync support, agent instructions and the Markdown, PowerShell and schema tools.
+
+Use Node.js 24 or newer for development and builds. Use PowerShell 7 with Pester 6.2.0 and PSScriptAnalyzer for the PowerShell checks. Activate an isolated Python 3.14 environment before installing validation tools.
 
 ```bash
-npm install
-```
-
-Install pre-commit as a global or isolated developer tool, then install hooks:
-
-```bash
+npm ci --ignore-scripts
+python -m pip install -r requirements-pre-commit.txt
+python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 pytest==9.0.3
 pre-commit install
 ```
 
+When updating `check-jsonschema` in the ProStateKit validation profile, align all five [hook revisions](.pre-commit-config.yaml) with the installation commands here and in the [Windows quickstart](docs/runbooks/windows-11-quickstart.md).
+
+Also align the installation command in `.github/workflows/data-ci.yml`. Review that command and obtain explicit maintainer authorization before updating its fingerprint in `.github/workflow-security-contract.yml`. Update the protected decision record in the sync marker in the same change. Follow the protected-file and marker rules in `.github/copilot-instructions.md`. Validate the workflow with `python .github/scripts/validate_workflow_security.py` and run the checks below.
+
+Dependabot checks pip dependencies at the repository root each week. Keep `requirements-pre-commit.txt` limited to the pinned runner. Review any new Python dependency source separately.
+
 ## Validation
+
+In the full checkout described under [Development Setup](#development-setup), run the Markdown link check and repository Pester tests from the physical Git root. Use the exact path and letter case reported by `git rev-parse --show-toplevel`. Avoid path aliases and linked directories. Use the stored letter case for explicit file arguments. If you have a source archive, clone the repository first.
 
 Run the repository validation gates before opening a pull request:
 
 ```bash
-pre-commit run --all-files
+npm run validate
 npm run lint:md
+npm run lint:md:nested
+npm run lint:md:links
+npm run test:md:links
+npm run test:md:nested
+npm run test:toolchain-eol
+pre-commit run --all-files
+python -m pytest tests/test_schema_examples.py tests/test_copilot_setup.py
 ```
+
+The data workflow runs both Python files separately and fails on empty or skipped results. Run `python -m pytest` locally for the broader downstream suite. CI does not run that full suite. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers.
+
+**PowerShell analysis scope.** The local analyzer in `npm run validate` checks `.ps1` and `.psm1` files under `.github/scripts`, `src`, `planes`, `tests` and `tools`. When PowerShell CI runs, its candidate helper scans the repository, including hidden directories and `.psd1` files. It excludes Git metadata, `node_modules` and the analyzer settings file. The workflow reports unsafe paths as errors. Its push and pull request path filters can miss changes such as a new root script. Use the manual workflow for changes outside those filters. A local pass alone does not confirm the broader scan.
 
 Run PowerShell tests with:
 

@@ -5,7 +5,7 @@
 
 - **Status:** Draft
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-04
+- **Last Updated:** 2026-12-29
 - **Scope:** Bundle layout, manifest, checksum, and release posture for ProStateKit.
 - **Related:** [Bundle Manifest Schema](../schemas/bundle-manifest.schema.json), [Contract](contract.md), [Runtime Distribution](runtime-distribution.md)
 
@@ -49,7 +49,7 @@ Supported delivery patterns to validate include Intune Win32 app, ConfigMgr appl
 
 The Runner MUST fail closed if an expected binary, resource module, config, or manifest entry is missing under `BundleRoot`. Runtime, configuration, and manifest paths must resolve inside `BundleRoot` and must not include symlink or reparse-point components.
 
-`Test-Bundle.ps1` validates manifest schema, safe bundle-relative paths, required files, duplicate manifest paths, untracked bundle files, hashes, runtime version, and packaged config parseability. The preview YAML parser uses Node.js 20 or later plus the packaged `js-yaml` dependency. `Build-Bundle.ps1` copies only the selected parser runtime dependencies from the repository's `node_modules/`; it fails closed if `npm install` has not populated them before bundle creation.
+`Test-Bundle.ps1` validates manifest schema, safe bundle-relative paths, required files, duplicate manifest paths, untracked bundle files, hashes, runtime version, and packaged config parseability. The preview YAML parser uses Node.js 20 or later plus the packaged `js-yaml` dependency. Use a supported Node.js release on endpoints. Development and builds require Node.js 24 or later. Run `npm ci --ignore-scripts` at the root of the development checkout before building. `Build-Bundle.ps1` copies only the selected parser runtime dependencies from `node_modules/` and fails if they are missing. Do not install packages in an extracted bundle.
 
 ## Future Release Workflow
 

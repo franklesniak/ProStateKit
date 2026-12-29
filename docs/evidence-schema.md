@@ -5,7 +5,7 @@
 
 - **Status:** Draft
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-04
+- **Last Updated:** 2026-12-29
 - **Scope:** Documents raw DSC evidence preservation and the normalized `wrapper.result.json` schema.
 - **Related:** [Wrapper Result Schema](../schemas/wrapper-result.schema.json), [Contract](contract.md), [Troubleshooting](troubleshooting.md)
 
@@ -27,7 +27,7 @@ Raw DSC output is required for forensic review, parser drift analysis, and compa
 | `config` | Configuration path and observed hash. |
 | `startedAt` / `endedAt` / `durationMs` | RFC 3339 timestamps and duration for the wrapper operation. |
 | `startedUtc` / `endedUtc` | RFC 3339 timestamps for the wrapper operation. |
-| `dscVersion` | Observed DSC runtime version, or `TBD` in samples before pinning. |
+| `dscVersion` | Observed DSC runtime version. Before pinning, samples use the placeholder shown in the JSON example below. |
 | `compliant` / `classification` | Stable top-level state for automation. |
 | `overall.succeeded` | Wrapper decision that runtime and parser work succeeded. |
 | `overall.compliant` | Compliance state proven by normalized resource results. |

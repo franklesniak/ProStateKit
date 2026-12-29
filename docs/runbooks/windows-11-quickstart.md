@@ -5,7 +5,7 @@
 
 - **Status:** Draft
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-04
+- **Last Updated:** 2026-12-29
 - **Scope:** Fresh Windows 11 VM setup for validating the ProStateKit repository and reaching the expected fail-closed DSC preview checkpoint. This runbook does not replace the pinned-runtime review workflow or claim production readiness.
 - **Related:** [README](../../README.md), [Demo Runbook](demo-runbook.md), [Runtime Distribution](../runtime-distribution.md), [Packaging](../packaging.md), [Troubleshooting](../troubleshooting.md)
 
@@ -47,7 +47,7 @@ Run these from the Administrator shell:
 winget install --exact --id Microsoft.PowerShell --source winget --accept-package-agreements --accept-source-agreements
 winget install --exact --id Git.Git --source winget --accept-package-agreements --accept-source-agreements
 winget install --exact --id OpenJS.NodeJS.LTS --source winget --accept-package-agreements --accept-source-agreements
-winget install --exact --id Python.Python.3.12 --source winget --accept-package-agreements --accept-source-agreements
+winget install --exact --id Python.Python.3.14 --source winget --accept-package-agreements --accept-source-agreements
 ```
 
 Close the shell and open a new **PowerShell 7** window. The title or prompt should say `PowerShell 7`, or `pwsh` should be available.
@@ -59,45 +59,73 @@ pwsh --version
 git --version
 node --version
 npm --version
-py --version
+py -3.14 --version
 ```
 
 Expected result:
 
-- `pwsh` is version 7 or later.
-- `node` is version 20 or later.
-- `git`, `npm`, and `py` print versions.
+- `pwsh` is version 7.4 or later for Pester 6.2.0.
+- `node` is version 24 or later for development.
+- `git` and `npm` print versions.
+- `py -3.14 --version` reports Python 3.14.
 
 ## Step 3 - Install Validation Tools
 
-Run these from PowerShell 7:
+From a non-elevated PowerShell 7.4 or later window, check the package source.
 
 ```powershell
-Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser
-Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser
-py -m pip install --user pre-commit
+Get-PSRepository -Name PSGallery | Select-Object -Property Name, SourceLocation
 ```
 
-Add the Python user scripts directory to this shell session and confirm `pre-commit` works:
+Continue only if the source is `https://www.powershellgallery.com/api/v2` with an optional trailing slash. Start with the normal Pester installation.
 
 ```powershell
-$env:Path = "$env:APPDATA\Python\Python312\Scripts;$env:Path"
-pre-commit --version
+Install-Module -Name Pester -RequiredVersion 6.2.0 -Repository PSGallery -Scope CurrentUser -ErrorAction Stop
 ```
 
-If `pre-commit` is still not found, close PowerShell 7 and open it again. Then run:
+If installation succeeds, continue to **Verify the installation**. Do not retry a successful installation because of a warning.
+
+**Recover from the Windows publisher change**
+
+Use this procedure only if installation fails because the publisher changed from Microsoft to the [Pester community](https://pester.dev/docs/introduction/installation#windows). Stop for all other errors, including missing or invalid signatures.
+
+1. Run `Get-Module -ListAvailable -Name Pester | Select-Object -Property Version, ModuleBase`. Require exactly one module, version 3.4.0, at `$env:ProgramFiles\WindowsPowerShell\Modules\Pester\3.4.0`.
+2. Check the built-in manifest. Require a valid signature and a signer whose organization is Microsoft Corporation.
+
+   ```powershell
+   $strInboxManifest = Join-Path -Path $env:ProgramFiles -ChildPath 'WindowsPowerShell\Modules\Pester\3.4.0\Pester.psd1'
+   $objSignature = Get-AuthenticodeSignature -LiteralPath $strInboxManifest
+   $objSignature.Status
+   $objSignature.SignerCertificate.Subject
+   ```
+
+3. Confirm the official Gallery address again. Stop if any check fails or the signer is unclear.
+4. Only for this verified transition, repeat the same Pester installation command with `-Force -SkipPublisherCheck`. Keep the built-in version.
+
+**Verify the installation**
+
+Check the installed module before you import it.
 
 ```powershell
-$env:Path = "$env:APPDATA\Python\Python312\Scripts;$env:Path"
-pre-commit --version
+Get-InstalledModule -Name Pester -RequiredVersion 6.2.0 -ErrorAction Stop |
+    Format-List -Property Version, Repository, RepositorySourceLocation, InstalledLocation
 ```
 
-If the executable still is not on `Path`, use the Python module form while you fix `Path`:
+Require PSGallery, the official address above and the current user's `Documents\PowerShell\Modules\Pester\6.2.0` directory. Use the actual Documents folder if Windows redirects it. Start a fresh PowerShell session if another Pester version is already loaded.
 
 ```powershell
-py -m pre_commit --version
+$strDocuments = [Environment]::GetFolderPath('MyDocuments')
+$strManifest = Join-Path -Path $strDocuments -ChildPath 'PowerShell\Modules\Pester\6.2.0\Pester.psd1'
+$hashManifest = Import-PowerShellDataFile -LiteralPath $strManifest -ErrorAction Stop
+if ([version]$hashManifest.ModuleVersion -ne [version]'6.2.0' -or $hashManifest.PrivateData.PSData['Prerelease']) {
+    throw 'Expected the stable Pester 6.2.0 release.'
+}
+Import-Module -Name $strManifest -ErrorAction Stop
+Get-Module -Name Pester | Format-List -Property Version, ModuleBase
+Install-Module -Name PSScriptAnalyzer -Repository PSGallery -Scope CurrentUser -ErrorAction Stop
 ```
+
+Verify that exactly one Pester module loaded from the checked directory at version 6.2.0. Stop on any discrepancy. After cloning, see “Running Pester Tests” in `.github/instructions/powershell.instructions.md` in the source checkout for additional checks. Install the Python tools after cloning so the runner version comes from the checkout.
 
 ## Step 4 - Clone The Repository
 
@@ -119,18 +147,22 @@ Set-Location (Join-Path -Path $HOME -ChildPath 'GitHub\ProStateKit')
 
 ## Step 5 - Install Repo Packages
 
-Run:
+From the repository root, create an isolated Python environment outside the checkout and activate it. Install the locked Node.js dependencies and validation tools listed in the checkout’s `CONTRIBUTING.md`.
 
 ```powershell
-npm install
+py -3.14 -m venv "$HOME\.venvs\ProStateKit"
+& "$HOME\.venvs\ProStateKit\Scripts\Activate.ps1"
+python --version
+npm ci --ignore-scripts
+python -m pip install -r requirements-pre-commit.txt
+python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 pytest==9.0.3
+pre-commit --version
+pre-commit install
 ```
 
-Expected result:
+Keep the `check-jsonschema` version consistent with `CONTRIBUTING.md` in the source checkout when updating validation tools.
 
-- `node_modules` is created locally.
-- `npm` exits successfully.
-
-Do not commit `node_modules`.
+Expect Python 3.14, a local `node_modules` directory and the pre-commit version in the checkout’s `requirements-pre-commit.txt`. Stop if any command fails. Keep the environment active for validation. Do not commit `node_modules`.
 
 ## Step 6 - Run Validation
 
@@ -147,29 +179,28 @@ Expected result:
 - PowerShell parse checks pass.
 - PSScriptAnalyzer passes.
 - Pester tests pass.
-- `pre-commit run --all-files` passes when `pre-commit` is available.
+- `pre-commit run --all-files` passes. A skipped check does not count as a pass.
 
 If you want the individual checks while troubleshooting, run:
 
 ```powershell
 npm run lint:md
+npm run lint:md:nested
+npm run lint:md:links
 pwsh -NoProfile -File .\src\tools\Invoke-SchemaLint.ps1
 pwsh -NoProfile -File .\src\tools\Invoke-PSScriptAnalyzer.ps1
 Invoke-Pester -Path tests\PowerShell -Output Detailed
 pre-commit run --all-files
 ```
 
-If `pre-commit` is installed but not on `Path`, run the final line as:
+If `pre-commit` is missing from `Path` in a new shell, reactivate the environment before running validation again.
 
 ```powershell
-py -m pre_commit run --all-files
+& "$HOME\.venvs\ProStateKit\Scripts\Activate.ps1"
+pre-commit --version
 ```
 
-If Windows reports that a script is blocked because it came from the internet, run this from the repository root and retry validation:
-
-```powershell
-Get-ChildItem -Path . -Recurse -File | Unblock-File
-```
+If Windows blocks a script, verify its source and follow your organization's script execution policy.
 
 ## Step 7 - Confirm The Expected Preview Failure
 
@@ -261,9 +292,9 @@ Runtime review checklist:
 | --- | --- |
 | `winget` is not recognized. | Finish Windows Update, update App Installer, and reopen PowerShell. |
 | `node` or `git` is not recognized after installation. | Close the shell and open a new PowerShell 7 window. |
-| `pre-commit` is not recognized. | Add `$env:APPDATA\Python\Python312\Scripts` to `Path`, reopen PowerShell, or use `py -m pre_commit run --all-files`. |
-| `PSScriptAnalyzer is not available`. | Re-run `Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser`. |
-| `Invoke-Pester` is not available. | Re-run `Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser`. |
+| `pre-commit` is not recognized. | Reactivate the environment from Step 5 and check `pre-commit --version`. |
+| `PSScriptAnalyzer is not available`. | Check the installation in Step 3 from the same user account. |
+| `Invoke-Pester` is not available. | Confirm PowerShell 7.4 or later and repeat the module checks in Step 3. |
 | Build or Detect says the DSC runtime is missing. | This is expected before pinned runtime review and placement. |
 | Detect says `ConfigPath must resolve inside BundleRoot`. | Run commands from the repository root and keep `-ConfigPath` under `.\configs\`. |
 
