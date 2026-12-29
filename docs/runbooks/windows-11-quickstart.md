@@ -125,7 +125,7 @@ Get-Module -Name Pester | Format-List -Property Version, ModuleBase
 Install-Module -Name PSScriptAnalyzer -Repository PSGallery -Scope CurrentUser -ErrorAction Stop
 ```
 
-Verify that exactly one Pester module loaded from the checked directory at version 6.2.0. Stop on any discrepancy. See [Running Pester Tests](../../.github/instructions/powershell.instructions.md#running-pester-tests) for additional checks. Install the Python tools after cloning so the runner version comes from the checkout.
+Verify that exactly one Pester module loaded from the checked directory at version 6.2.0. Stop on any discrepancy. After cloning, see “Running Pester Tests” in `.github/instructions/powershell.instructions.md` in the source checkout for additional checks. Install the Python tools after cloning so the runner version comes from the checkout.
 
 ## Step 4 - Clone The Repository
 
@@ -147,7 +147,7 @@ Set-Location (Join-Path -Path $HOME -ChildPath 'GitHub\ProStateKit')
 
 ## Step 5 - Install Repo Packages
 
-From the repository root, create an isolated Python environment outside the checkout and activate it. Install the locked Node.js dependencies and validation tools listed in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+From the repository root, create an isolated Python environment outside the checkout and activate it. Install the locked Node.js dependencies and validation tools listed in the checkout’s `CONTRIBUTING.md`.
 
 ```powershell
 py -3.14 -m venv "$HOME\.venvs\ProStateKit"
@@ -160,9 +160,9 @@ pre-commit --version
 pre-commit install
 ```
 
-Keep the `check-jsonschema` version consistent with [the contributor instructions](../../CONTRIBUTING.md) when updating validation tools.
+Keep the `check-jsonschema` version consistent with `CONTRIBUTING.md` in the source checkout when updating validation tools.
 
-Expect Python 3.14, a local `node_modules` directory and the pre-commit version in [requirements-pre-commit.txt](../../requirements-pre-commit.txt). Stop if any command fails. Keep the environment active for validation. Do not commit `node_modules`.
+Expect Python 3.14, a local `node_modules` directory and the pre-commit version in the checkout’s `requirements-pre-commit.txt`. Stop if any command fails. Keep the environment active for validation. Do not commit `node_modules`.
 
 ## Step 6 - Run Validation
 

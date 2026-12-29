@@ -56,7 +56,7 @@ Do not put secrets in configuration documents, examples, logs, transcripts, stdo
 
 ## Validation And CI
 
-Run these checks before committing:
+Use a full ProStateKit checkout with the Markdown, PowerShell and schema tools. See “Development Setup” in the checkout’s `CONTRIBUTING.md` for prerequisites. Run these checks before committing:
 
 ```bash
 npm run validate
@@ -71,7 +71,7 @@ Invoke-Pester -Path tests/ -Output Detailed
 pwsh -File src/tools/Invoke-SchemaLint.ps1
 ```
 
-If the project retains Markdown tooling, test changes to it with `npm run lint:md:links`, `npm run test:md:links`, `npm run lint:md:nested`, `npm run test:md:nested` and `npm run test:toolchain-eol`. See [contributor setup](CONTRIBUTING.md#development-setup) for prerequisites. If you retain schema support, see the validation section in `schemas/README.md`.
+Test changes to the Markdown tools with `npm run lint:md:links`, `npm run test:md:links`, `npm run lint:md:nested`, `npm run test:md:nested` and `npm run test:toolchain-eol`. For schema checks, see the validation section in `schemas/README.md`.
 
 ## Releases
 

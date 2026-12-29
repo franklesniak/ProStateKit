@@ -2499,6 +2499,7 @@ Describe -Name 'Initialization guardrails' -Fixture {
                 $arrBytes = [Text.Encoding]::UTF8.GetBytes(($arrLines -join "`n"))
                 [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($arrBytes)) |
                     Should -BeExactly $hashReviewedLines[$strPath] -Because $strPath
+                $hashReviewedLines.Remove($strPath)
                 continue
             }
             foreach ($strLine in $arrLines) {
@@ -2530,6 +2531,10 @@ Describe -Name 'Initialization guardrails' -Fixture {
                 ($strCheck -match $strPattern) | Should -BeFalse -Because $strPath
             }
         }
+        $hashReviewedLines.Count | Should -Be 0 -Because (
+            'each reviewed path must still contain the expected markers. Unused paths: {0}' -f
+            (($hashReviewedLines.Keys | Sort-Object) -join ', ')
+        )
     }
 }
 
