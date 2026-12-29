@@ -1291,9 +1291,11 @@ function Resolve-PSScriptAnalyzerGate {
             if ($intDebtCount -gt 0) {
                 $strWarningDebtSummary = 'Warning debt: {0} Warning and {1} Information finding(s) are annotated as tracked debt.' -f $intWarningCount, $intInformationCount
                 $listSummaryLine.Add($strWarningDebtSummary)
-                $listSummaryLine.Add(
-                    'Record warning debt in _TODO-repo-init.md or a post-adoption issue, then return PSSCRIPTANALYZER_GATE_MODE to strict after the debt is remediated.'
-                )
+                if ($strRecommendedMode -eq 'first-adoption') {
+                    $listSummaryLine.Add(
+                        'Record warning debt in _TODO-repo-init.md or a post-adoption issue, then return PSSCRIPTANALYZER_GATE_MODE to strict after the debt is remediated.'
+                    )
+                }
             } else {
                 $listSummaryLine.Add('Warning debt: none.')
             }

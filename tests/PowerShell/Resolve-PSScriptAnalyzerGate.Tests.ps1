@@ -334,6 +334,7 @@ Describe "Resolve-PSScriptAnalyzerGate" {
             $objResult.Summary.DebtCount | Should -Be 1
             $objResult.Findings.Count | Should -Be 1
             $objResult.Findings[0].TrackedDebt | Should -BeTrue
+            ($objResult.SummaryLines -join "`n") | Should -Match 'Record warning debt'
         }
 
         It "Allows Information findings as tracked debt" {
@@ -353,6 +354,8 @@ Describe "Resolve-PSScriptAnalyzerGate" {
             $objResult.Summary.RecommendedMode | Should -Be 'strict'
             $objResult.SummaryLines | Should -Contain 'Recommended gate mode from full scan: strict.'
             $objResult.IssueReadyMarkdown.Count | Should -Be 0
+            ($objResult.SummaryLines -join "`n") | Should -Match 'Warning debt: 0 Warning and 1 Information'
+            ($objResult.SummaryLines -join "`n") | Should -Not -Match 'Record warning debt'
         }
 
         It "Fails unknown-severity findings" {
@@ -508,6 +511,7 @@ Describe "Resolve-PSScriptAnalyzerGate" {
         It "Recommends strict mode when errors or unknown severities are present" {
             # Arrange
             $arrFinding = @(
+                Get-SyntheticAnalyzerFinding -Severity 'Warning'
                 Get-SyntheticAnalyzerFinding -Severity 'Error'
                 Get-SyntheticAnalyzerFinding -Severity 'Audit'
             )
@@ -518,6 +522,7 @@ Describe "Resolve-PSScriptAnalyzerGate" {
             # Assert
             $objResult.RecommendedMode | Should -Be 'strict'
             $objResult.IssueReadyMarkdown | Should -BeNullOrEmpty
+            ($objResult.SummaryLines -join "`n") | Should -Not -Match 'Record warning debt'
         }
     }
 
