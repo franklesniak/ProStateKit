@@ -407,11 +407,43 @@ def test_azure_only_rejects_security_reporting_mode(security_reporting_mode: str
         )
 
 
+def stock_tokens() -> dict[str, str]:
+    """Use the declared tokens in independently specified template examples."""
+    catalog = json.loads(read_file(REPO_ROOT / ".github/template-placeholders.json"))
+    return {item["name"]: item["placeholder"] for item in catalog["tokens"]}
+
+
 def test_azure_security_reporting_renders_security_md_without_github_urls(
     tmp_path: Path,
 ) -> None:
     """Azure-only SECURITY.md rendering does not use GitHub private advisory language."""
-    shutil.copyfile(REPO_ROOT / "SECURITY.md", tmp_path / "SECURITY.md")
+    tokens = stock_tokens()
+    url = tokens["github url private vulnerability reporting"]
+    tail = "### What to Include\n\nPreserve local instructions.\n"
+    stock = f"""# Security Policy
+
+## Reporting a Vulnerability
+
+**Please do NOT report security vulnerabilities through public GitHub issues.**
+
+If you discover a security vulnerability in this project, report it privately using one of the following methods:
+
+### Option 1: GitHub Private Vulnerability Reporting
+
+> **Maintainers:** Enable private vulnerability reporting in GitHub settings before relying on the direct reporting link: `{url}`.
+
+Use GitHub Security Advisories through the [private vulnerability reporting form]({url}) after maintainers have enabled private vulnerability reporting for this repository. If that form is unavailable, use the security contact option below.
+
+### Option 2: Security Contact
+
+Contact the maintainers directly at:
+
+{tokens["security contact todo"]}
+<!-- Do not use a users.noreply.github.com address as a security intake channel. -->
+- Contact: {tokens["security contact"]}
+
+"""
+    write_file(tmp_path / "SECURITY.md", stock + tail)
     context = placeholder_helper.build_replacement_context(
         host_provider="azure-devops-services",
         azure_devops_organization="contoso",
@@ -424,6 +456,11 @@ def test_azure_security_reporting_renders_security_md_without_github_urls(
     placeholder_helper.replace_placeholders(repo_root=tmp_path, context=context)
 
     security_text = read_file(tmp_path / "SECURITY.md")
+    assert security_text.endswith(tail)
+    assert url not in security_text
+    first = (tmp_path / "SECURITY.md").read_bytes()
+    placeholder_helper.replace_placeholders(repo_root=tmp_path, context=context)
+    assert (tmp_path / "SECURITY.md").read_bytes() == first
     assert "Azure DevOps Services project" in security_text
     assert "Azure Boards work items" in security_text
     assert "security@example.com" in security_text
@@ -1086,9 +1123,19 @@ def test_azure_questions_updates_a_previous_owned_boards_policy(
     tmp_path: Path, previous_policy: str, current_policy: str
 ) -> None:
     """Changing the Boards choice retains adopter text outside the proven block."""
-    stock = read_file(REPO_ROOT / "CONTRIBUTING.md").encode()
+    tokens = stock_tokens()
+    questions = f"""## Questions or Issues?
+
+If you have questions or encounter issues:
+
+<!-- CUSTOMIZE: Replace `{tokens["owner-repo token"]}` with your organization and repository name -->
+
+1. Check existing [Issues]({tokens["github url issues"]}).
+2. Review the retained documentation in `.github/instructions/`.
+3. Open a new issue with a clear description of the problem.
+"""
     tail = b"\n## Local support\n\nKeep the maintainer's escalation instructions.\n"
-    stock = stock[: stock.index(b"\n## License")] + tail
+    stock = ("# Contributing\n\n" + RAW_CONTRIBUTING_CLONE_BLOCK + "\n" + questions).encode() + tail
     path = tmp_path / "CONTRIBUTING.md"
     path.write_bytes(stock)
     previous = placeholder_helper.build_replacement_context(
@@ -1107,6 +1154,9 @@ def test_azure_questions_updates_a_previous_owned_boards_policy(
     )
 
     assert placeholder_helper.replace_placeholders(tmp_path, previous)
+    first = path.read_bytes()
+    assert f"Azure Boards intake policy: {previous_policy}.".encode() in first
+    assert first.endswith(tail)
     assert placeholder_helper.replace_placeholders(tmp_path, current)
     updated = path.read_bytes()
     assert f"Azure Boards intake policy: {current_policy}.".encode() in updated

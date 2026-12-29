@@ -3750,6 +3750,36 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
             Should -BeNullOrEmpty
     }
 
+    It -Name 'Schema validation tools agree across hooks, contributor commands and data CI' -Test {
+        $strYaml = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/js-yaml'
+        $strParser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
+        $strHooks = Get-Content -LiteralPath (Join-Path $script:repoRoot '.pre-commit-config.yaml') -Raw | & node -e $strParser $strYaml
+        $LASTEXITCODE | Should -Be 0
+        $arrRepos = @(($strHooks | ConvertFrom-Json).repos | Where-Object -Property repo -CEQ 'https://github.com/python-jsonschema/check-jsonschema')
+        $arrRepos.Count | Should -Be 5 -Because 'each schema hook group must pin its validator'
+        $strVersion = $arrRepos[0].rev
+        $strVersion | Should -Match '^\d+\.\d+\.\d+$'
+        foreach ($objRepo in $arrRepos) {
+            $objRepo.rev | Should -BeExactly $strVersion -Because 'all schema hooks must use the same validator'
+        }
+
+        $strData = Get-Content -LiteralPath (Join-Path $script:repoRoot '.github/workflows/data-ci.yml') -Raw | & node -e $strParser $strYaml
+        $LASTEXITCODE | Should -Be 0
+        $arrSteps = ($strData | ConvertFrom-Json).jobs.'data-file-linting'.steps
+        $arrRuns = @($arrSteps | Where-Object -FilterScript { $_.PSObject.Properties.Name -ccontains 'run' } | ForEach-Object -MemberName run)
+        $hashSources = @{
+            'CONTRIBUTING.md' = Get-Content -LiteralPath (Join-Path $script:repoRoot 'CONTRIBUTING.md') -Raw
+            'windows-11-quickstart.md' = Get-Content -LiteralPath (Join-Path $script:repoRoot 'docs/runbooks/windows-11-quickstart.md') -Raw
+            'data-ci.yml' = $arrRuns -join [Environment]::NewLine
+        }
+        foreach ($strSource in $hashSources.Keys) {
+            $arrCommands = @($hashSources[$strSource] -split '\r?\n' -cmatch '^\s*python -m pip install\s+')
+            $arrPins = [regex]::Matches(($arrCommands -join [Environment]::NewLine), '(?<!\S)check-jsonschema==(\d+\.\d+\.\d+)(?!\S)')
+            $arrPins.Count | Should -Be 1 -Because "$strSource needs exactly one check-jsonschema installation pin"
+            $arrPins[0].Groups[1].Value | Should -BeExactly $strVersion -Because "$strSource must match the schema hooks"
+        }
+    }
+
     It -Name 'Data CI invokes each project schema hook on the intended files' -Test {
         $strYaml = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/js-yaml'
         $strParser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'

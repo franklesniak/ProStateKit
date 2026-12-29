@@ -158,11 +158,15 @@ def _section(output: str, heading: str) -> str:
     return output[start:next_heading]
 
 
-@pytest.mark.parametrize("checked", (False, True))
-def test_documented_privacy_checkbox_does_not_add_a_ledger_row(
-    tmp_path: Path, capsys: Any, checked: bool
-) -> None:
-    """Only structured state supplies the decision, even for the copied guide line."""
+PRIVACY_CHECKBOX = (
+    "- [ ] Has the maintainer reviewed the intended public artifacts for private context? "
+    "Decision key: `privacy.private_context_quarantine`. State: `not_yet_asked`."
+)
+
+
+@pytest.mark.upstream_template_only
+def test_onboarding_guides_match_the_privacy_checkbox() -> None:
+    """Check both complete onboarding guides against the downstream regression input."""
     privacy = bootstrap.first_adoption_state
     examples = []
     for guide in ("GETTING_STARTED_NEW_REPO.md", "GETTING_STARTED_EXISTING_REPO.md"):
@@ -174,9 +178,17 @@ def test_documented_privacy_checkbox_does_not_add_a_ledger_row(
         ]
         assert "State: `not_yet_asked`." in example
         examples.append(example)
-    first, second = examples
-    assert first == second
-    item = first.replace("[ ]", "[x]", 1) if checked else first
+    assert examples == [PRIVACY_CHECKBOX, PRIVACY_CHECKBOX]
+
+
+@pytest.mark.parametrize("checked", (False, True))
+def test_documented_privacy_checkbox_does_not_add_a_ledger_row(
+    tmp_path: Path, capsys: Any, checked: bool
+) -> None:
+    """Only structured state supplies the decision, even for the copied guide line."""
+    privacy = bootstrap.first_adoption_state
+    assert f"`{privacy.PRIVACY_KEY}`" in PRIVACY_CHECKBOX
+    item = PRIVACY_CHECKBOX.replace("[ ]", "[x]", 1) if checked else PRIVACY_CHECKBOX
     _init_fixture_repo(tmp_path)
     _write_text(
         tmp_path, "_TODO-repo-init.md", f"# Repository Initialization Checklist\n\n{item}\n"

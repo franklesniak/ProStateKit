@@ -2400,6 +2400,33 @@ def test_materialized_full_adoption_yaml_surfaces_are_yamllint_clean(
     assert_yamllint_clean(*yaml_paths)
 
 
+def test_azure_source_paths_match_the_adopted_profile() -> None:
+    """Check this checkout independently of tests needing the full Azure sources."""
+    _, module_order, mappings = materializer.load_validated_manifest_context(REPO_ROOT)
+    modules, *_ = downstream_validator.load_validated_marker_context(
+        REPO_ROOT,
+        REPO_ROOT / ".template-sync/marker.yml",
+        REPO_ROOT / "schemas/template-sync-marker.schema.json",
+        set(module_order),
+    )
+    for path in (
+        ".azuredevops/pipelines/README.md",
+        ".azuredevops/pipelines/precommit.yml",
+        ".azuredevops/pipelines/check-placeholders.yml",
+        ".azuredevops/pipelines/data-ci.yml",
+        "docs/azure-devops-support.md",
+    ):
+        relation = materializer.selected_relation_for_path(path, mappings)
+        assert relation is not None, path
+        candidate = REPO_ROOT / path
+        assert not candidate.is_symlink(), path
+        if relation.is_retained_by(modules):
+            assert candidate.is_file(), path
+        else:
+            assert not candidate.exists(), path
+
+
+@pytest.mark.upstream_template_only
 def test_materialized_azure_pipelines_without_github_actions_omits_actionlint(
     tmp_path: Path,
 ) -> None:
@@ -5900,6 +5927,75 @@ def test_materialized_github_powershell_profile_records_protected_guide_waivers(
     assert "cursor-azure-devops-support-guide-path" in aggregate.stdout
 
 
+def reference_document(relative_path: str) -> str:
+    """Seed reference blocks independently of the two adopted project guides."""
+    source = f"""# Shared documentation
+
+[Creating a New Repository]({SOURCE_REPO.removesuffix('.git')}/blob/HEAD/GETTING_STARTED_NEW_REPO.md)
+
+For pre-commit, a working Python 3 interpreter is required.
+Run pre-commit run --all-files and check for secrets.
+Run `check-json`, `check-yaml`, `actionlint`, `check-jsonschema` and `check-metaschema`.
+
+<!-- template-sync: begin markdown-reference-only -->
+npm run lint:md
+<!-- template-sync: end markdown-reference-only -->
+<!-- template-sync: begin powershell-reference-only -->
+Invoke-Pester -Path tests/ -Output Detailed
+<!-- template-sync: end powershell-reference-only -->
+<!-- template-sync: begin template-sync-support-reference-only -->
+Use `.template-sync/` and schemas/template-sync-marker.schema.json.
+python .template-sync/scripts/validate_downstream_adoption.py --require-marker
+<!-- template-sync: end template-sync-support-reference-only -->
+<!-- template-sync: begin github-data-ci-reference-only -->
+**Data CI** in .github/workflows/data-ci.yml
+<!-- template-sync: end github-data-ci-reference-only -->
+<!-- template-sync: begin python-reference-only -->
+Python Version Requirements in pyproject.toml and .github/workflows/python-ci.yml
+[Python](.github/instructions/python.instructions.md) and templates/python/
+pytest tests/ -m "not slow" -v --cov --cov-report=term-missing
+mypy src tests
+<!-- template-sync: end python-reference-only -->
+<!-- template-sync: begin terraform-reference-only -->
+[Terraform](.github/instructions/terraform.instructions.md) and templates/terraform/
+.github/workflows/terraform-ci.yml .tflint.hcl TFLint terraform test -verbose
+terraform-fmt terraform-validate terraform-tflint terraform_version tflint_version
+<!-- template-sync: end terraform-reference-only -->
+<!-- template-sync: begin json-reference-only -->
+[JSON](.github/instructions/json.instructions.md) and templates/json/
+<!-- template-sync: end json-reference-only -->
+<!-- template-sync: begin yaml-reference-only -->
+[YAML](.github/instructions/yaml.instructions.md) and templates/yaml/
+.yamllint.yml pre-commit run yamllint --all-files
+<!-- template-sync: end yaml-reference-only -->
+<!-- template-sync: begin schema-reference-only -->
+[Schema](schemas/README.md) and schemas/example-config
+<!-- template-sync: end schema-reference-only -->
+<!-- template-sync: begin azure-devops-guide-reference-only -->
+[Azure support](docs/azure-devops-support.md)
+<!-- template-sync: end azure-devops-guide-reference-only -->
+"""
+    for token in (
+        *ISSUE_693_RETAINED_DOC_REFERENCES[relative_path],
+        *ISSUE_693_EXCLUDED_DOC_REFERENCES[relative_path],
+        *TEMPLATE_SYNC_SUPPORT_README_REFERENCES,
+        "**Data CI**",
+        ".github/workflows/data-ci.yml",
+    ):
+        assert token in source, token
+    return source
+
+
+def reference_template(tmp_path: Path) -> Path:
+    """Keep the real materializer and manifest while controlling stock doc inputs."""
+    source = tmp_path / "source"
+    copy_tracked_worktree(source)
+    for path in ISSUE_693_BASELINE_DOCS:
+        write_file(source / path, reference_document(path))
+    commit_fixture_template(source)
+    return source
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("relative_path", ISSUE_693_BASELINE_DOCS)
 def test_materialized_partial_adoption_strips_shared_baseline_doc_stale_references(
@@ -5925,7 +6021,7 @@ def test_materialized_partial_adoption_strips_shared_baseline_doc_stale_referenc
     ]
 
     result = run_materialize(
-        REPO_ROOT,
+        reference_template(tmp_path),
         target_root,
         "--source-repo",
         SOURCE_REPO,
@@ -5964,7 +6060,8 @@ def test_materialized_partial_adoption_strips_shared_baseline_doc_stale_referenc
     for report_line in report_result.stdout.splitlines():
         if f"| {relative_path}" not in report_line:
             continue
-        matched_report_row = True
+        if "markdown-link.upstream-reference" in report_line:
+            matched_report_row = True
         assert "required_cleanup" not in report_line, report_line
         assert "markdown-link.excluded-target" not in report_line, report_line
     assert matched_report_row, (
@@ -6000,7 +6097,7 @@ def test_materialized_readme_template_sync_support_reference_block(
     ]
 
     result = run_materialize(
-        REPO_ROOT,
+        reference_template(tmp_path),
         target_root,
         "--source-repo",
         SOURCE_REPO,
@@ -6053,7 +6150,7 @@ def test_materialized_contributing_template_sync_support_reference_block(
     ]
 
     result = run_materialize(
-        REPO_ROOT,
+        reference_template(tmp_path),
         target_root,
         "--source-repo",
         SOURCE_REPO,
@@ -6109,7 +6206,7 @@ def test_materialized_contributing_data_ci_reference_block(
 ) -> None:
     """The GitHub Data CI row requires both baseline and GitHub Actions."""
     generated_text = materializer.remove_inline_blocks_for_modules(
-        read_file(REPO_ROOT / "CONTRIBUTING.md"),
+        reference_document("CONTRIBUTING.md"),
         included_modules,
         relative_path="CONTRIBUTING.md",
     )
@@ -6122,6 +6219,7 @@ def test_materialized_contributing_data_ci_reference_block(
         assert ".github/workflows/data-ci.yml" not in generated_text
 
 
+@pytest.mark.upstream_template_only
 @pytest.mark.parametrize("module_name", sorted(AZURE_TEMPLATE_MODULES))
 def test_materialized_azure_support_guide_retained_by_any_azure_module(
     tmp_path: Path,
@@ -6135,6 +6233,7 @@ def test_materialized_azure_support_guide_retained_by_any_azure_module(
     assert "Azure DevOps Services Support Guide" in read_file(guide_path)
 
 
+@pytest.mark.upstream_template_only
 def test_materialized_all_azure_modules_retain_guide_and_reference_links(
     tmp_path: Path,
 ) -> None:

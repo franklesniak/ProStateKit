@@ -121,7 +121,15 @@ template_sync:
       reason: tailored. Require strict recommendations for informational findings in both modes.
     - path: tests/test_materialize_downstream_adoption.py
       default_decision: MERGE
-      reason: tailored. Check explicit preview removal while requiring the data and pre-commit workflows.
+      reason: >-
+        tailored. Verify explicit preview removal, retain both required workflow checks,
+        test Azure profile boundaries and use stock reference fixtures for project-owned documents.
+    - path: tests/test_bootstrap_first_adoption.py
+      default_decision: MERGE
+      reason: tailored. Test both checkbox states separately from upstream onboarding guide parity.
+    - path: tests/test_replace_template_placeholders.py
+      default_decision: MERGE
+      reason: tailored. Exercise Azure policy replacement with stock tokens while keeping project policies intact.
     - path: tests/test_run_first_adoption_checks.py
       default_decision: MERGE
       reason: tailored. Test downstream selection with the local pytest configuration.
