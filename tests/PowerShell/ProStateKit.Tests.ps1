@@ -2226,7 +2226,6 @@ console.log(JSON.stringify({ errors }));
             'workflow_dispatch:',
             'node-version: "24"',
             'npm ci --ignore-scripts',
-            'actions/setup-python@v6',
             'python -m pip install pre-commit',
             'Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser',
             'Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser',
@@ -2237,29 +2236,34 @@ console.log(JSON.stringify({ errors }));
         foreach ($requiredTerm in $requiredTerms) {
             $workflow | Should -Match ([regex]::Escape($requiredTerm))
         }
-        $strPinResult = $workflow |
-            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule 'actions/checkout'
-        $LASTEXITCODE | Should -Be 0
-        $arrPinErrors = ($strPinResult | ConvertFrom-Json).errors
-        $arrPinErrors | Should -BeNullOrEmpty -Because ($arrPinErrors -join ', ')
+        foreach ($strActionName in @('actions/checkout', 'actions/setup-python')) {
+            $strPinResult = $workflow |
+                & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $strActionName
+            $LASTEXITCODE | Should -Be 0 -Because $strActionName
+            $arrPinErrors = ($strPinResult | ConvertFrom-Json).errors
+            $arrPinErrors | Should -BeNullOrEmpty -Because ($arrPinErrors -join ', ')
+        }
     }
 
-    It -Name 'Checkout guardrail accepts annotated pins in both step layouts' -Test {
+    It -Name 'Action pin guardrail accepts annotated <ActionName> pins in both step layouts' -ForEach @(
+        @{ ActionName = 'actions/checkout' }
+        @{ ActionName = 'actions/setup-python' }
+    ) -Test {
         $strSha = 'a' * 40
         $strWorkflow = @'
 jobs:
   named:
     steps:
       - name: Checkout repository
-        uses: actions/checkout@PIN # v8.1.2
+        uses: ACTION@PIN # v8.1.2
   unnamed:
     steps:
-      - uses: actions/checkout@PIN # v8.1.2
+      - uses: ACTION@PIN # v8.1.2
 '@
-        $strWorkflow = $strWorkflow.Replace('PIN', $strSha) -replace '\r?\n', "`r`n"
+        $strWorkflow = $strWorkflow.Replace('ACTION', $ActionName).Replace('PIN', $strSha) -replace '\r?\n', "`r`n"
 
         $strResult = $strWorkflow |
-            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule 'actions/checkout'
+            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $ActionName
         $LASTEXITCODE | Should -Be 0
         ($strResult | ConvertFrom-Json).errors | Should -BeNullOrEmpty
     }
@@ -2267,6 +2271,7 @@ jobs:
     It -Name 'Action pin guardrail rejects an invalid <ActionName> pin alongside a valid pin' -ForEach @(
         @{ ActionName = 'actions/checkout' }
         @{ ActionName = 'actions/setup-node' }
+        @{ ActionName = 'actions/setup-python' }
     ) -Test {
         $strSha = 'a' * 40
         $strWorkflow = @'
@@ -2294,18 +2299,21 @@ jobs:
         }
     }
 
-    It -Name 'Checkout guardrail ignores checkout text inside a command' -Test {
+    It -Name 'Action pin guardrail ignores <ActionName> text inside a command' -ForEach @(
+        @{ ActionName = 'actions/checkout' }
+        @{ ActionName = 'actions/setup-python' }
+    ) -Test {
         $strWorkflow = @'
 jobs:
   example:
     steps:
       - run: |
-          uses: actions/checkout@PIN # v8.1.2
+          uses: ACTION@PIN # v8.1.2
 '@
-        $strResult = $strWorkflow.Replace('PIN', ('a' * 40)) |
-            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule 'actions/checkout'
+        $strResult = $strWorkflow.Replace('ACTION', $ActionName).Replace('PIN', ('a' * 40)) |
+            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $ActionName
         $LASTEXITCODE | Should -Be 0
-        ($strResult | ConvertFrom-Json).errors | Should -Be @('Expected at least one actions/checkout step.')
+        ($strResult | ConvertFrom-Json).errors | Should -Be @("Expected at least one $ActionName step.")
     }
 
     It -Name 'Project workflows pin every Setup Node.js step by an annotated commit SHA' -Test {
