@@ -8,25 +8,118 @@ BeforeAll {
     $script:fakeRuntimeBinaryPath = $null
 
     function Get-ProStateKitValidationFile {
-        # Avoid reading personal agent data and caches, including in nested workspaces.
-        $directories = [System.Collections.Generic.Stack[string]]::new()
-        $directories.Push($script:repoRoot)
-        while ($directories.Count -gt 0) {
-            foreach ($item in Get-ChildItem -LiteralPath $directories.Pop() -Force -ErrorAction Stop) {
-                if ($item.Name -in @('.git', 'node_modules', '.pre-commit-cache', '.npm-cache', '.pip-cache',
-                        '.codex', 'CLAUDE.local.md', '.venv', 'venv', '__pycache__', '.pytest_cache',
-                        '.mypy_cache', '.ruff_cache', '.cache')) {
-                    continue
+        # .SYNOPSIS
+        # Lists project files for repository checks.
+        #
+        # .DESCRIPTION
+        # Uses the checkout's index and nonignored untracked files. Requires
+        # exact path components and refuses links and private agent files.
+        #
+        # .EXAMPLE
+        # Get-ProStateKitValidationFile
+        #
+        # # Returns the files under test.
+        #
+        # .INPUTS
+        # None. This function does not accept pipeline input.
+        #
+        # .OUTPUTS
+        # [System.IO.FileInfo] Each file selected for validation.
+        #
+        # .NOTES
+        # PRIVATE/INTERNAL HELPER - This function is not part of the public
+        # API surface. Parameters, return shape, and positional contract may
+        # change without notice.
+        #
+        # Version: 1.0.20261229.0
+        # Positional parameters are not supported.
+        [CmdletBinding(PositionalBinding = $false)]
+        [OutputType([System.IO.FileInfo])]
+        param()
+
+        $strGit = (Get-Command -Name git -CommandType Application -ErrorAction Stop)[0].Source
+        $scriptBlockGit = {
+            $objStart = [System.Diagnostics.ProcessStartInfo]::new()
+            $objStart.FileName = $strGit
+            $objStart.WorkingDirectory = $script:repoRoot
+            $objStart.UseShellExecute = $false
+            $objStart.CreateNoWindow = $true
+            $objStart.RedirectStandardOutput = $true
+            $objStart.RedirectStandardError = $true
+            $objStart.StandardOutputEncoding = [Text.UTF8Encoding]::new($false, $true)
+            foreach ($strKey in @($objStart.Environment.Keys -like 'GIT_*')) {
+                $null = $objStart.Environment.Remove($strKey)
+            }
+            foreach ($strArgument in @('-c', 'core.fsmonitor=false') + $args) {
+                $objStart.ArgumentList.Add($strArgument)
+            }
+            $objProcess = [System.Diagnostics.Process]::Start($objStart)
+            try {
+                $objOutput = $objProcess.StandardOutput.ReadToEndAsync()
+                $objError = $objProcess.StandardError.ReadToEndAsync()
+                if (-not $objProcess.WaitForExit(30000)) {
+                    $objProcess.Kill($true)
+                    throw 'Git inventory timed out.'
                 }
-                if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-                    throw 'Repository validation cannot follow a linked path.'
+                if ($objProcess.ExitCode -ne 0 -or $objError.GetAwaiter().GetResult().Length -gt 0) {
+                    throw 'Cannot read the Git inventory. Run validation in a Git checkout.'
                 }
-                if ($item.PSIsContainer) {
-                    $directories.Push($item.FullName)
-                } else {
-                    $item
+                $objOutput.GetAwaiter().GetResult()
+            } finally {
+                $objProcess.Dispose()
+            }
+        }
+
+        $strTop = (& $scriptBlockGit 'rev-parse' '--show-toplevel').TrimEnd([char[]]"`r`n")
+        if (-not [StringComparer]::Ordinal.Equals([IO.Path]::GetFullPath($strTop), $script:repoRoot)) {
+            throw 'Repository validation requires the root of its own Git checkout.'
+        }
+        if (Test-Path -LiteralPath Env:GIT_INDEX_FILE) {
+            $strIndex = (& $scriptBlockGit 'rev-parse' '--path-format=absolute' '--git-path' 'index').TrimEnd([char[]]"`r`n")
+            if (-not [StringComparer]::Ordinal.Equals([IO.Path]::GetFullPath($strIndex), [IO.Path]::GetFullPath($env:GIT_INDEX_FILE))) {
+                throw 'Repository validation does not support an alternate Git index.'
+            }
+        }
+        # Git tags ordinary index entries H and nonignored untracked entries ?.
+        # Check the index mode even if a symlink was checked out as a regular file.
+        $strInventory = & $scriptBlockGit 'ls-files' '--cached' '--others' '--exclude-standard' '--stage' '-t' '-z'
+        if (-not $strInventory.EndsWith([char]0)) {
+            throw 'Git returned an empty or incomplete inventory.'
+        }
+
+        $arrPrivate = @('.git', 'node_modules', '.pre-commit-cache', '.npm-cache', '.pip-cache',
+            '.codex', 'CLAUDE.local.md', '.venv', 'venv', '__pycache__', '.pytest_cache',
+            '.mypy_cache', '.ruff_cache', '.cache', '.eggs', '.env')
+        foreach ($strRecord in $strInventory.Substring(0, $strInventory.Length - 1).Split([char]0)) {
+            if ($strRecord -cnotmatch '\A(?:H 100(?:644|755) [0-9a-f]+ 0\t|\? )') {
+                throw 'Git returned a linked, unsupported or conflicted inventory entry.'
+            }
+            $strRelative = $strRecord.Substring($Matches[0].Length)
+            $boolTracked = $strRecord.StartsWith('H ', [StringComparison]::Ordinal)
+            $boolProjectConfig = $boolTracked -and [StringComparer]::Ordinal.Equals($strRelative, '.codex/config.toml')
+            $objItem = [IO.DirectoryInfo]::new($script:repoRoot)
+            foreach ($strPart in $strRelative.Split('/')) {
+                if (-not $strPart -or $strPart -in @('.', '..') -or $strPart -match '[:\\]' -or
+                    ($strPart -in $arrPrivate -and -not $boolProjectConfig)) {
+                    throw 'Git selected an unsafe or private path for validation.'
+                }
+                if ($objItem -isnot [IO.DirectoryInfo] -or ($objItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw 'Repository validation cannot follow a linked or invalid directory.'
+                }
+                # Match actual names exactly, including on case-insensitive filesystems.
+                $arrEntries = @($objItem.EnumerateFileSystemInfos($strPart))
+                if ($arrEntries.Count -ne 1 -or -not [StringComparer]::Ordinal.Equals($arrEntries[0].Name, $strPart)) {
+                    throw 'Repository validation found a missing or ambiguous path.'
+                }
+                $objItem = $arrEntries[0]
+                if ($objItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw 'Repository validation found a missing or linked path.'
                 }
             }
+            if ($objItem -isnot [IO.FileInfo]) {
+                throw 'Git selected a non-file path for validation.'
+            }
+            [IO.FileInfo]$objItem
         }
     }
 

@@ -30,6 +30,12 @@ Keep GitHub.com and both existing owners in [CODEOWNERS](.github/CODEOWNERS). Us
 - [x] Direct security researchers to GitHub private vulnerability reporting in [SECURITY.md](SECURITY.md) and the [issue chooser](.github/ISSUE_TEMPLATE/config.yml).
 - [x] Use the owner’s approved direction in the [Code of Conduct](CODE_OF_CONDUCT.md). “Contact the maintainers via the contact information on their GitHub profiles.”
 
+## Validation Coverage
+
+The broader downstream pytest suite runs locally. See the [validation commands](CONTRIBUTING.md#validation) for the two files that Data CI tests.
+
+[Validation](.github/workflows/validate.yml) and [Fixture Compatibility](.github/workflows/fixture-compat.yml) accept Pester 5.0 or newer. Validation also selects Python 3.x and installs pre-commit and PSScriptAnalyzer without exact version pins. These jobs can use different versions from [local development](CONTRIBUTING.md#development-setup). Check the installed versions when results differ.
+
 ## Protected-File Adoption Decisions
 
 The inventory covers the repository constitution, three root agent files, six scoped guides, decision process, stakeholder roster, workflow security contract, sync catalog and two instruction schemas. Each change needs its own authorized scope in the sync marker. No removals are proposed.

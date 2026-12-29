@@ -40,6 +40,8 @@ Dependabot checks pip dependencies at the repository root each week. Keep `requi
 
 ## Validation
 
+Run the Markdown link check and repository Pester tests from the root of a Git checkout. If you have a source archive, clone the repository first.
+
 Run the repository validation gates before opening a pull request:
 
 ```bash
@@ -54,7 +56,7 @@ pre-commit run --all-files
 python -m pytest tests/test_schema_examples.py tests/test_copilot_setup.py
 ```
 
-The data workflow runs both Python files separately and fails on empty or skipped results. Run `python -m pytest` for the broader downstream suite. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers.
+The data workflow runs both Python files separately and fails on empty or skipped results. Run `python -m pytest` locally for the broader downstream suite. CI does not run that full suite. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers.
 
 **PowerShell analysis scope.** The [local analyzer](src/tools/Invoke-PSScriptAnalyzer.ps1) in `npm run validate` checks `.ps1` and `.psm1` files under `.github/scripts`, `src`, `planes`, `tests` and `tools`. When [PowerShell CI](.github/workflows/powershell-ci.yml) runs, its [candidate helper](src/tools/Resolve-PSScriptAnalyzerCandidate.ps1) scans the repository, including hidden directories and `.psd1` files. It excludes Git metadata, `node_modules` and the analyzer settings file. The workflow reports unsafe paths as errors. Its push and pull request path filters can miss changes such as a new root script. Use the manual workflow for changes outside those filters. A local pass alone does not confirm the broader scan.
 
