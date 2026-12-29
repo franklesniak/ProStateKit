@@ -13,6 +13,8 @@ permissions:
 jobs:
   validate:
     name: Full validation
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
 
     steps:

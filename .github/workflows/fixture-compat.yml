@@ -27,6 +27,8 @@ permissions:
 jobs:
   fixtures:
     name: Schema and fixture compatibility
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
 
     steps:
