@@ -12,7 +12,12 @@ if (process.argv.length !== 3) {
     if (document === undefined) {
       throw new Error('The YAML document is empty.');
     }
-    console.log(JSON.stringify(document));
+    // ASCII transport keeps JSON independent of PowerShell's console code page.
+    const json = JSON.stringify(document).replace(
+      /[^\x00-\x7f]/g,
+      (character) => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')
+    );
+    console.log(json);
   } catch (error) {
     console.error(`Cannot read guardrail YAML '${filePath}': ${error.message}`);
     process.exitCode = 1;

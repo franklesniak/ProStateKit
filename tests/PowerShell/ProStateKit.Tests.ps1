@@ -37,6 +37,7 @@ BeforeAll {
     $script:testRoot = Split-Path -Path $PSCommandPath -Parent
     $script:testsRoot = Split-Path -Path $script:testRoot -Parent
     $script:repoRoot = Split-Path -Path $script:testsRoot -Parent
+    $script:guardrailYamlReader = Join-Path -Path $script:testRoot -ChildPath 'read-guardrail-yaml.cjs'
     $script:fakeRuntimeBinaryPath = $null
 
     function Read-ProStateKitGuardrailYaml {
@@ -71,12 +72,15 @@ BeforeAll {
             [string]$LiteralPath
         )
 
-        $strReader = Join-Path -Path $script:testRoot -ChildPath 'read-guardrail-yaml.cjs'
-        $arrOutput = & node $strReader $LiteralPath 2>&1
+        # Interpret the native exit here so the error includes the parser diagnostic.
+        $PSNativeCommandUseErrorActionPreference = $false
+        $arrOutput = & node $script:guardrailYamlReader $LiteralPath 2>&1
         if ($LASTEXITCODE -ne 0) {
             throw "Guardrail YAML reader exited with code ${LASTEXITCODE}: $($arrOutput -join [Environment]::NewLine)"
         }
-        ConvertFrom-Json -InputObject ($arrOutput -join [Environment]::NewLine)
+        # PowerShell emits redirected native stderr as ErrorRecord objects.
+        $arrJson = $arrOutput | Where-Object -FilterScript { $_ -is [string] }
+        ConvertFrom-Json -InputObject ($arrJson -join [Environment]::NewLine)
     }
 
     function Get-ProStateKitValidationFile {
@@ -2221,13 +2225,23 @@ Describe -Name 'Documentation path consistency' -Fixture {
 }
 
 Describe -Name 'Guardrail YAML reader' -Fixture {
-    It -Name 'Parses UTF-8 YAML at a path containing spaces' -Test {
+    It -Name 'Parses UTF-8 YAML at a path containing spaces while Node emits diagnostics' -Test {
         $strPath = Join-Path -Path $TestDrive -ChildPath 'guardrail fixture.yaml'
-        $strLabel = 'caf' + [char]0x00E9
+        $strLabel = 'caf' + [char]0x00E9 + [char]::ConvertFromUtf32(0x1F680)
         Set-Content -LiteralPath $strPath -Value "label: $strLabel" -Encoding utf8
 
-        $objDocument = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
-        $objDocument.label | Should -BeExactly $strLabel
+        $strPreviousNodeDebug = $env:NODE_DEBUG
+        try {
+            $env:NODE_DEBUG = 'module'
+            $objDocument = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
+            $objDocument.label | Should -BeExactly $strLabel
+        } finally {
+            $env:NODE_DEBUG = $strPreviousNodeDebug
+        }
+
+        $strJson = & node $script:guardrailYamlReader $strPath 2>$null
+        $LASTEXITCODE | Should -Be 0
+        $strJson | Should -Not -Match '[^\x00-\x7f]'
     }
 
     It -Name 'Reports <Kind> YAML with a native failure' -ForEach @(
@@ -2240,8 +2254,10 @@ Describe -Name 'Guardrail YAML reader' -Fixture {
             Set-Content -LiteralPath $strPath -Value $Content -Encoding utf8 -NoNewline
         }
 
+        $PSNativeCommandUseErrorActionPreference = $true
+        $strPathPattern = [WildcardPattern]::Escape($strPath)
         { Read-ProStateKitGuardrailYaml -LiteralPath $strPath } |
-            Should -Throw -ExpectedMessage "*exited with code 1:*$strPath*$Diagnostic*"
+            Should -Throw -ExpectedMessage "*exited with code 1:*$strPathPattern*$Diagnostic*"
     }
 }
 
