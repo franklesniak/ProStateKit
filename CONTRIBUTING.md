@@ -60,7 +60,7 @@ pre-commit run --all-files
 python -m pytest -m "not upstream_template_only" -ra
 ```
 
-The **Downstream pytest** pull request job runs the retained suite, including slow tests, and reports skips. It also runs the local nested Markdown pre-commit hook. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers. **Data CI** separately runs the schema-example and Copilot setup suites and fails on missing or skipped tests in either suite.
+The **Downstream pytest** pull request job runs the retained suite, including slow tests, and reports skips. It requires the generated Markdown, marker YAML lint, and rendered-phrase regressions to pass, and it runs the local nested Markdown pre-commit hook. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers. **Data CI** separately runs the schema-example and Copilot setup suites and fails on missing or skipped tests in either suite.
 
 On Ubuntu, install the same tools as the downstream job to exercise the generated YAML and rendered Markdown checks locally.
 

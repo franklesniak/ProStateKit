@@ -2624,10 +2624,11 @@ jobs:
         $objWorkflow.jobs.test.PSObject.Properties.Name | Should -Not -Contain 'if'
         $objWorkflow.jobs.test.PSObject.Properties.Name | Should -Not -Contain 'continue-on-error'
         $arrSteps = $objWorkflow.jobs.test.steps
+        $arrInstall = @($arrSteps | Where-Object -Property name -CEQ 'Install pinned Python validation tools')
         $arrHook = @($arrSteps | Where-Object -Property name -CEQ 'Run the local nested Markdown hook')
         $arrTests = @($arrSteps | Where-Object -Property name -CEQ 'Run downstream pytest')
-        $arrReport = @($arrSteps | Where-Object -Property name -CEQ 'Require the generated Markdown regressions')
-        foreach ($arrRequiredStep in @($arrHook, $arrTests, $arrReport)) {
+        $arrReport = @($arrSteps | Where-Object -Property name -CEQ 'Require downstream validation regressions')
+        foreach ($arrRequiredStep in @($arrInstall, $arrHook, $arrTests, $arrReport)) {
             $arrRequiredStep.Count | Should -Be 1
             $arrRequiredStep[0].PSObject.Properties.Name | Should -Not -Contain 'if'
             $arrRequiredStep[0].PSObject.Properties.Name | Should -Not -Contain 'continue-on-error'

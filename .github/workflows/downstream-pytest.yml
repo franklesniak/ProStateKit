@@ -65,7 +65,7 @@ jobs:
       - name: Run downstream pytest
         run: python -m pytest -m "not upstream_template_only" -v -ra --junitxml="$RUNNER_TEMP/downstream-pytest.xml"
 
-      - name: Require the generated Markdown regressions
+      - name: Require downstream validation regressions
         shell: python
         run: |
           import os
@@ -73,23 +73,32 @@ jobs:
           from xml.etree import ElementTree
 
           report = Path(os.environ["RUNNER_TEMP"]) / "downstream-pytest.xml"
-          prefix = "test_materialized_template_update_procedure_passes_nested_markdown_lint"
+          generated = "tests.test_materialize_downstream_adoption"
+          rendered = "tests.test_validate_downstream_adoption"
+          generated_markdown = "test_materialized_template_update_procedure_passes_nested_markdown_lint"
+          rendered_markdown = "test_aggregate_explains_only_missing_rendered_phrases"
           expected = {
-              f"{prefix}[issue-690-powershell-retained]",
-              f"{prefix}[powershell-reference-stripped]",
+              (generated, f"{generated_markdown}[issue-690-powershell-retained]"),
+              (generated, f"{generated_markdown}[powershell-reference-stripped]"),
+              (generated, "test_materialized_marker_yaml_is_yamllint_clean"),
+              (rendered, f"{rendered_markdown}[rendered-phrases]"),
+              (rendered, f"{rendered_markdown}[rendered-heading-only]"),
           }
+
+          def key(case):
+              return case.get("classname"), case.get("name")
+
           cases = [
               case for case in ElementTree.parse(report).iter("testcase")
-              if case.get("classname") == "tests.test_materialize_downstream_adoption"
-              and case.get("name") in expected
+              if key(case) in expected
           ]
           passed = {
-              case.get("name") for case in cases
+              key(case) for case in cases
               if all(case.find(outcome) is None for outcome in ("error", "failure", "skipped"))
           }
           if len(cases) != len(expected) or passed != expected:
               raise SystemExit(
-                  f"Expected {len(expected)} generated Markdown regression results, "
+                  f"Expected {len(expected)} required regression results, "
                   f"found {len(cases)}. Missing or unsuccessful: {sorted(expected - passed)}"
               )
-          print("Both generated Markdown regressions passed.")
+          print(f"All {len(expected)} required downstream regressions passed.")
