@@ -170,7 +170,7 @@ template_sync:
       reason: tailored. Keep project identity, Node.js 24 tooling, js-yaml, validate, local link checks and link regression tests.
     - path: package-lock.json
       default_decision: MERGE
-      reason: tailored. Lock development and heading tools. Keep endpoint js-yaml 4.1.1 and argparse 2.0.1.
+      reason: tailored. Lock development and heading tools. Keep the endpoint YAML parser and its argparse dependency.
     - path: schemas/README.md
       default_decision: MERGE
       reason: tailored. Keep product schemas and flat good and bad fixtures alongside nested examples.
