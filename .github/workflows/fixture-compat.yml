@@ -8,6 +8,7 @@ on:
       - "schemas/**"
       - "src/**"
       - "tests/**"
+      - "tools/Install-CiPester.ps1"
       - ".github/workflows/fixture-compat.yml"
   pull_request:
     branches: ["**"]
@@ -16,6 +17,7 @@ on:
       - "schemas/**"
       - "src/**"
       - "tests/**"
+      - "tools/Install-CiPester.ps1"
       - ".github/workflows/fixture-compat.yml"
   schedule:
     - cron: "23 10 * * 1"
@@ -30,6 +32,8 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    env:
+      PESTER_VERSION: '6.2.0'
 
     steps:
       - name: Checkout repository
@@ -47,13 +51,10 @@ jobs:
       - name: Install Node dependencies
         run: npm ci --ignore-scripts
 
-      - name: Install Pester
-        shell: pwsh
-        run: Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser
-
       - name: Validate schemas and fixtures
         shell: pwsh
         run: |
+          ./tools/Install-CiPester.ps1 -RequiredVersion $env:PESTER_VERSION
           ./src/tools/Invoke-SchemaLint.ps1
           $result = Invoke-Pester -Path tests/PowerShell -Output Detailed -PassThru
           if ($result.FailedCount -gt 0) {
