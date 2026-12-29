@@ -2181,6 +2181,10 @@ Describe -Name 'Documentation path consistency' -Fixture {
 }
 
 Describe -Name 'Workflow guardrails' -Fixture {
+    BeforeAll {
+        $script:checkoutPattern = '(?m)^[ \t]*uses:[ \t]+actions/checkout@[0-9a-f]{40}[ \t]+#[ \t]+v[0-9]+\.[0-9]+\.[0-9]+[ \t]*\r?$'
+    }
+
     It -Name 'Validate workflow runs full repository validation and pre-commit gates' -Test {
         $workflowPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/validate.yml'
         $workflow = Get-Content -LiteralPath $workflowPath -Raw
@@ -2191,7 +2195,6 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'push:',
             'pull_request:',
             'workflow_dispatch:',
-            'actions/checkout@v6',
             'actions/setup-node@v6',
             'node-version: "24"',
             'npm ci --ignore-scripts',
@@ -2205,6 +2208,23 @@ Describe -Name 'Workflow guardrails' -Fixture {
 
         foreach ($requiredTerm in $requiredTerms) {
             $workflow | Should -Match ([regex]::Escape($requiredTerm))
+        }
+        [regex]::IsMatch($workflow, $script:checkoutPattern) | Should -BeTrue
+    }
+
+    It -Name 'Checkout guardrail accepts annotated SHA pins and rejects moving or malformed references' -Test {
+        $validCheckout = '      uses: actions/checkout@' + ('a' * 40) + ' # v8.1.2'
+        [regex]::IsMatch($validCheckout, $script:checkoutPattern) | Should -BeTrue
+        [regex]::IsMatch(($validCheckout + "`r`n"), $script:checkoutPattern) | Should -BeTrue
+
+        foreach ($invalidCheckout in @(
+                '      uses: actions/checkout@v7'
+                ('      uses: actions/checkout@' + ('a' * 39) + ' # v8.1.2')
+                ('      uses: actions/checkout@' + ('A' * 40) + ' # v8.1.2')
+                ('      uses: actions/checkout@' + ('a' * 40))
+                ('      # uses: actions/checkout@' + ('a' * 40) + ' # v8.1.2')
+            )) {
+            [regex]::IsMatch($invalidCheckout, $script:checkoutPattern) | Should -BeFalse
         }
     }
 
