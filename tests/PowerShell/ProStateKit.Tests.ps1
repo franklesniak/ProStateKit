@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261229.1
+# Version: 1.0.20261229.2
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -2572,6 +2572,16 @@ jobs:
         foreach ($strTerm in $arrTerms) {
             $strRun | Should -MatchExactly ([regex]::Escape($strTerm))
         }
+    }
+
+    It -Name 'Workflow Security applies strict checks on downstream CI' -Test {
+        $strPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/workflow-security.yml'
+        $objWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
+        $arrValidation = @($objWorkflow.jobs.validate.steps | Where-Object -Property name -CEQ 'Validate workflow security')
+
+        $arrValidation.Count | Should -Be 1
+        $arrValidation[0].run | Should -BeExactly 'python .github/scripts/validate_workflow_security.py --strict'
+        $arrValidation[0].PSObject.Properties.Name | Should -Not -Contain 'if'
     }
 
     It -Name 'Release workflow remains manual and fail-closed while runtime is unpinned' -Test {

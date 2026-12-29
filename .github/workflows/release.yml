@@ -9,6 +9,7 @@ permissions:
 jobs:
   release-guard:
     name: Release guard
+    permissions: {}
     runs-on: ubuntu-latest
 
     steps:

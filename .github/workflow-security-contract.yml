@@ -460,7 +460,7 @@ workflows:
           - name: Install validator dependencies
             run_sha256: 61a94398f2592ce10aea1c71d6bcc334642c78aa77e59ee0b01e447bea984a30
           - name: Validate workflow security
-            run_sha256: 787ad3997854fb62536c9858830d679b9c7121bb27a610dcf39ee0d6fdf72775
+            run_sha256: 39d5c6d01baf95678acf439f50c68929a78b6b1e182012448a001270776067fd
           - name: Verify Pester release watcher
             id: verify-source-pester-watcher
             if: ${{ github.repository == 'franklesniak/copilot-repo-template' }}

@@ -29,6 +29,8 @@ permissions:
 jobs:
   bundle:
     name: Bundle guard
+    permissions:
+      contents: read
     runs-on: windows-latest
 
     steps:
