@@ -238,7 +238,7 @@ template_sync:
       reason: tailored. Require LF for YAML on every platform while preserving project checks.
     - path: CONTRIBUTING.md
       default_decision: MERGE
-      reason: tailored. Keep tool prerequisites, evidence rules, analyzer scope and downstream pytest coverage.
+      reason: tailored. Keep tool prerequisites, evidence rules, analyzer scope, local test commands and downstream pytest coverage.
     - path: tests/_pytest_compat.py
       default_decision: MERGE
       reason: minimal-preservation. Retain the shared pytest import helper for repository validation only.
