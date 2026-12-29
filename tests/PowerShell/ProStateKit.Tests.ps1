@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261229.3
+# Version: 1.0.20261229.4
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -2614,6 +2614,20 @@ jobs:
         foreach ($strTerm in $arrTerms) {
             $strRun | Should -MatchExactly ([regex]::Escape($strTerm))
         }
+    }
+
+    It -Name 'Downstream pytest covers the retained suite and nested hook on all pull requests' -Test {
+        $strPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/downstream-pytest.yml'
+        $objWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
+        $objWorkflow.on.PSObject.Properties.Name | Should -Contain 'pull_request'
+        $objWorkflow.on.pull_request | Should -BeNullOrEmpty
+        $objWorkflow.jobs.test.PSObject.Properties.Name | Should -Not -Contain 'if'
+        $arrSteps = $objWorkflow.jobs.test.steps
+        $objHook = $arrSteps | Where-Object -Property name -CEQ 'Run the local nested Markdown hook'
+        $objHook.run | Should -BeExactly 'pre-commit run lint-nested-markdown --all-files'
+        $objTests = $arrSteps | Where-Object -Property name -CEQ 'Run downstream pytest'
+        $objTests.PSObject.Properties.Name | Should -Not -Contain 'if'
+        $objTests.run | Should -BeExactly 'python -m pytest -m "not upstream_template_only" -v -ra'
     }
 
     It -Name 'Workflow Security applies strict checks on downstream CI' -Test {

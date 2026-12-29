@@ -32,13 +32,13 @@ Use Node.js 24 or newer for development and builds. Use PowerShell 7 with Pester
 ```bash
 npm ci --ignore-scripts
 python -m pip install -r requirements-pre-commit.txt
-python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 pytest==9.0.3
+python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 pytest==9.0.3 yamllint==1.38.0
 pre-commit install
 ```
 
 When updating `check-jsonschema` in the ProStateKit validation profile, align all five [hook revisions](.pre-commit-config.yaml) with the installation commands here and in the [Windows quickstart](docs/runbooks/windows-11-quickstart.md).
 
-Also align the installation command in `.github/workflows/data-ci.yml`. Review that command and obtain explicit maintainer authorization before updating its fingerprint in `.github/workflow-security-contract.yml`. Update the protected decision record in the sync marker in the same change. Follow the protected-file and marker rules in `.github/copilot-instructions.md`. Validate the workflow with `python .github/scripts/validate_workflow_security.py` and run the checks below.
+Also align the installation commands in `.github/workflows/data-ci.yml` and `.github/workflows/downstream-pytest.yml`. Review the Data CI command and obtain explicit maintainer authorization before updating its fingerprint in `.github/workflow-security-contract.yml`. Update the protected decision record in the sync marker in the same change. Follow the protected-file and marker rules in `.github/copilot-instructions.md`. Validate the workflows with `python .github/scripts/validate_workflow_security.py --strict` and run the checks below.
 
 Dependabot checks pip dependencies at the repository root each week. Keep `requirements-pre-commit.txt` limited to the pinned runner. Review any new Python dependency source separately.
 
@@ -57,10 +57,10 @@ npm run test:md:links
 npm run test:md:nested
 npm run test:toolchain-eol
 pre-commit run --all-files
-python -m pytest tests/test_schema_examples.py tests/test_copilot_setup.py
+python -m pytest -m "not upstream_template_only" -ra
 ```
 
-The data workflow runs both Python files separately and fails on empty or skipped results. Run `python -m pytest` locally for the broader downstream suite. CI does not run that full suite. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers.
+The **Downstream pytest** pull request job runs the retained suite, including slow tests, and reports skips. It also runs the local nested Markdown pre-commit hook. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers. **Data CI** separately runs the schema-example and Copilot setup suites and fails on missing or skipped tests in either suite.
 
 **PowerShell analysis scope.** The local analyzer in `npm run validate` checks `.ps1` and `.psm1` files under `.github/scripts`, `src`, `planes`, `tests` and `tools`. When PowerShell CI runs, its candidate helper scans the repository, including hidden directories and `.psd1` files. It excludes Git metadata, `node_modules` and the analyzer settings file. The workflow reports unsafe paths as errors. Its push and pull request path filters can miss changes such as a new root script. Use the manual workflow for changes outside those filters. A local pass alone does not confirm the broader scan.
 
