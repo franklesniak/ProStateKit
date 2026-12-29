@@ -5,7 +5,7 @@
 
 - **Status:** Draft
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-03
+- **Last Updated:** 2026-12-29
 - **Scope:** Secret handling rules for ProStateKit configs, runtime retrieval, evidence, prompts, and issues.
 - **Related:** [Security Policy](../SECURITY.md), [Contract](contract.md), [Evidence Schema](evidence-schema.md)
 
@@ -23,7 +23,7 @@ Runtime retrieval should use `Microsoft.PowerShell.SecretManagement` with an app
 
 ## Failure Behavior
 
-Any secret resolution failure MUST exit non-zero and MUST NOT apply partial configuration. TODO: assign a distinct code or normalized classification before secret-backed resources are implemented.
+Any secret resolution failure MUST exit non-zero and MUST NOT apply partial configuration. Assign a distinct code or normalized classification before implementing secret-backed resources.
 
 ## Issue Hygiene
 

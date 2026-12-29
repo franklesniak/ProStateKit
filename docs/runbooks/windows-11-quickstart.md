@@ -5,7 +5,7 @@
 
 - **Status:** Draft
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-04
+- **Last Updated:** 2026-12-29
 - **Scope:** Fresh Windows 11 VM setup for validating the ProStateKit repository and reaching the expected fail-closed DSC preview checkpoint. This runbook does not replace the pinned-runtime review workflow or claim production readiness.
 - **Related:** [README](../../README.md), [Demo Runbook](demo-runbook.md), [Runtime Distribution](../runtime-distribution.md), [Packaging](../packaging.md), [Troubleshooting](../troubleshooting.md)
 
@@ -65,7 +65,7 @@ py --version
 Expected result:
 
 - `pwsh` is version 7 or later.
-- `node` is version 20 or later.
+- `node` is version 24 or later for development.
 - `git`, `npm`, and `py` print versions.
 
 ## Step 3 - Install Validation Tools

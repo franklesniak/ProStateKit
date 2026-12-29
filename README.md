@@ -71,7 +71,7 @@ Invoke-Pester -Path tests/ -Output Detailed
 pwsh -File src/tools/Invoke-SchemaLint.ps1
 ```
 
-The repository keeps markdown, JSON, YAML, GitHub Actions, and PowerShell validation. Removed language-template support is intentionally not part of this starter kit.
+For changes to Markdown tooling, run `npm run lint:md:links`, `npm run lint:md:nested`, `npm run test:md:nested` and `npm run test:toolchain-eol`. See [contributor setup](CONTRIBUTING.md#development-setup) and the [schema checks](schemas/README.md#validation) for prerequisites and targeted checks.
 
 ## Releases
 
@@ -89,9 +89,9 @@ Expected preview result: non-zero exit with a report of missing runtime, dry rel
 
 For a brand-new Windows 11 VM, use [docs/runbooks/windows-11-quickstart.md](docs/runbooks/windows-11-quickstart.md). It separates the source-validation checkpoint from the live DSC runtime checkpoint, because this preview intentionally fails closed until a reviewed pinned runtime exists.
 
-1. Install Node.js 20 or newer.
-2. Run `npm install`.
-3. Install `pre-commit` with your normal global or isolated tooling.
+1. Install Node.js 24 or newer for development.
+2. Run `npm ci --ignore-scripts`.
+3. In an isolated Python 3.14 environment, run `python -m pip install -r requirements-pre-commit.txt`.
 4. Run `pre-commit run --all-files`.
 5. Review [docs/contract.md](docs/contract.md), [docs/packaging.md](docs/packaging.md), and [docs/runbooks/demo-runbook.md](docs/runbooks/demo-runbook.md).
 

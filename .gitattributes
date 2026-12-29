@@ -31,9 +31,48 @@ tests/**/__snapshots__/**     text eol=lf
 tests/**/fixtures/**          text eol=lf
 testdata/**                   text eol=lf
 
+# YAML files: pin LF so yamllint's `new-lines: type: unix` rule
+# passes on Windows checkouts regardless of `core.autocrlf`.
+*.yml                         text eol=lf
+*.yaml                        text eol=lf
+
+# Template-managed text formats: pin LF to prevent broad CRLF churn
+# during downstream adoption, stack pruning, and repeated cross-platform
+# edits of repository-managed documentation, scripts, and configuration.
+*.md                          text eol=lf
+*.mdc                         text eol=lf
+*.ps1                         text eol=lf
+*.psd1                        text eol=lf
+*.psm1                        text eol=lf
+*.json                        text eol=lf
+*.jsonc                       text eol=lf
+*.toml                        text eol=lf
+*.js                          text eol=lf
+*.mjs                         text eol=lf
+*.py                          text eol=lf
+*.sh                          text eol=lf
+*.hcl                         text eol=lf
+*.tf                          text eol=lf
+*.tfvars                      text eol=lf
+*.tftpl                       text eol=lf
+*.tfbackend                   text eol=lf
+.gitattributes                text eol=lf
+.*ignore                      text eol=lf
+CODEOWNERS                    text eol=lf
+/LICENSE                      text eol=lf
+
+# Keep these reviewed text inputs byte-exact through checkout and hook validation.
+/evidence/sample/compliant-detect/summary.txt             text eol=lf
+/evidence/sample/noncompliant-detect/summary.txt          text eol=lf
+/evidence/sample/parse-failure/dsc.raw.txt                text eol=lf
+/evidence/sample/parse-failure/summary.txt                text eol=lf
+/evidence/sample/partial-failure/summary.txt              text eol=lf
+/evidence/sample/successful-remediate/summary.txt         text eol=lf
+/requirements-pre-commit.txt                              text eol=lf
+
 # Binary overrides: prevent the broad rules above (or any default
 # text-detection) from treating these common binary file types as text.
-# The `binary` macro expands to `-text -diff`.
+# The `binary` macro expands to `-diff -merge -text`.
 
 # Images
 *.png                         binary
