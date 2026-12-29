@@ -1,3 +1,35 @@
+# .SYNOPSIS
+# Defines Pester tests for ProStateKit and its repository checks.
+#
+# .DESCRIPTION
+# Tests runner behavior, fixture handling, bundle tools and repository
+# settings. Run with Pester from the physical root of a full development
+# checkout with the validation prerequisites installed. An extracted
+# deployment bundle does not provide the Git inventory these tests need.
+#
+# .EXAMPLE
+# Invoke-Pester -Path ./tests/PowerShell/ProStateKit.Tests.ps1 -Output Detailed
+#
+# # Runs the project test file and displays individual test results.
+#
+# .EXAMPLE
+# $objRun = Invoke-Pester -Path ./tests/PowerShell/ProStateKit.Tests.ps1 -PassThru
+# $objRun.FailedCount
+#
+# # Displays the failed test count from the Pester result object.
+#
+# .INPUTS
+# None. Invoke this file through Pester.
+#
+# .OUTPUTS
+# Pester reports the test results. Use Invoke-Pester with -PassThru to
+# obtain the run object.
+#
+# .NOTES
+# This test file declares no parameters.
+#
+# Version: 1.0.20261229.0
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -6,6 +38,128 @@ BeforeAll {
     $script:testsRoot = Split-Path -Path $script:testRoot -Parent
     $script:repoRoot = Split-Path -Path $script:testsRoot -Parent
     $script:fakeRuntimeBinaryPath = $null
+
+    function Get-ProStateKitValidationFile {
+        # .SYNOPSIS
+        # Lists project files for repository checks.
+        #
+        # .DESCRIPTION
+        # Uses the checkout's index and nonignored untracked files. Requires
+        # exact path components and refuses links and private agent files.
+        #
+        # .EXAMPLE
+        # Get-ProStateKitValidationFile
+        #
+        # # Returns the files under test.
+        #
+        # .EXAMPLE
+        # $arrFile = @(Get-ProStateKitValidationFile)
+        # $arrFile.Count
+        #
+        # # Counts the files selected for the current test checkout.
+        #
+        # .INPUTS
+        # None. This function does not accept pipeline input.
+        #
+        # .OUTPUTS
+        # [System.IO.FileInfo] Each file selected for validation.
+        #
+        # .NOTES
+        # PRIVATE/INTERNAL HELPER - This function is not part of the public
+        # API surface. Parameters, return shape, and positional contract may
+        # change without notice.
+        #
+        # Version: 1.0.20261229.0
+        # Positional parameters are not supported.
+        [CmdletBinding(PositionalBinding = $false)]
+        [OutputType([System.IO.FileInfo])]
+        param()
+
+        $strGit = (Get-Command -Name git -CommandType Application -ErrorAction Stop)[0].Source
+        $scriptBlockGit = {
+            $objStart = [System.Diagnostics.ProcessStartInfo]::new()
+            $objStart.FileName = $strGit
+            $objStart.WorkingDirectory = $script:repoRoot
+            $objStart.UseShellExecute = $false
+            $objStart.CreateNoWindow = $true
+            $objStart.RedirectStandardOutput = $true
+            $objStart.RedirectStandardError = $true
+            $objStart.StandardOutputEncoding = [Text.UTF8Encoding]::new($false, $true)
+            foreach ($strKey in @($objStart.Environment.Keys -like 'GIT_*')) {
+                $null = $objStart.Environment.Remove($strKey)
+            }
+            foreach ($strArgument in @('-c', 'core.fsmonitor=false') + $args) {
+                $objStart.ArgumentList.Add($strArgument)
+            }
+            $objProcess = [System.Diagnostics.Process]::Start($objStart)
+            try {
+                $objOutput = $objProcess.StandardOutput.ReadToEndAsync()
+                $objError = $objProcess.StandardError.ReadToEndAsync()
+                if (-not $objProcess.WaitForExit(30000)) {
+                    $objProcess.Kill($true)
+                    throw 'Git inventory timed out.'
+                }
+                if ($objProcess.ExitCode -ne 0 -or $objError.GetAwaiter().GetResult().Length -gt 0) {
+                    throw 'Cannot read the Git inventory. Run validation in a Git checkout.'
+                }
+                $objOutput.GetAwaiter().GetResult()
+            } finally {
+                $objProcess.Dispose()
+            }
+        }
+
+        $strTop = (& $scriptBlockGit 'rev-parse' '--show-toplevel').TrimEnd([char[]]"`r`n")
+        if (-not [StringComparer]::Ordinal.Equals([IO.Path]::GetFullPath($strTop), $script:repoRoot)) {
+            throw 'Run validation from the physical root of this Git checkout without path aliases or linked ancestors.'
+        }
+        if (Test-Path -LiteralPath Env:GIT_INDEX_FILE) {
+            $strIndex = (& $scriptBlockGit 'rev-parse' '--path-format=absolute' '--git-path' 'index').TrimEnd([char[]]"`r`n")
+            if (-not [StringComparer]::Ordinal.Equals([IO.Path]::GetFullPath($strIndex), [IO.Path]::GetFullPath($env:GIT_INDEX_FILE))) {
+                throw 'Repository validation does not support an alternate Git index.'
+            }
+        }
+        # Git tags ordinary index entries H and nonignored untracked entries ?.
+        # Check the index mode even if a symlink was checked out as a regular file.
+        $strInventory = & $scriptBlockGit 'ls-files' '--cached' '--others' '--exclude-standard' '--stage' '-t' '-z'
+        if (-not $strInventory.EndsWith([char]0)) {
+            throw 'Git returned an empty or incomplete inventory.'
+        }
+
+        $arrPrivate = @('.git', 'node_modules', '.pre-commit-cache', '.npm-cache', '.pip-cache',
+            '.codex', 'CLAUDE.local.md', '.venv', 'venv', '__pycache__', '.pytest_cache',
+            '.mypy_cache', '.ruff_cache', '.cache', '.eggs', '.env')
+        foreach ($strRecord in $strInventory.Substring(0, $strInventory.Length - 1).Split([char]0)) {
+            if ($strRecord -cnotmatch '\A(?:H 100(?:644|755) [0-9a-f]+ 0\t|\? )') {
+                throw 'Use a full checkout with no skip-worktree entries, tracked links or submodules. Resolve any index conflicts.'
+            }
+            $strRelative = $strRecord.Substring($Matches[0].Length)
+            $boolTracked = $strRecord.StartsWith('H ', [StringComparison]::Ordinal)
+            $boolProjectConfig = $boolTracked -and [StringComparer]::Ordinal.Equals($strRelative, '.codex/config.toml')
+            $objItem = [IO.DirectoryInfo]::new($script:repoRoot)
+            foreach ($strPart in $strRelative.Split('/')) {
+                if (-not $strPart -or $strPart -in @('.', '..') -or $strPart -match '[:\\]' -or
+                    ($strPart -in $arrPrivate -and -not $boolProjectConfig)) {
+                    throw 'Git selected an unsafe or private path for validation.'
+                }
+                if ($objItem -isnot [IO.DirectoryInfo] -or ($objItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw 'Repository validation cannot follow a linked or invalid directory.'
+                }
+                # Match actual names exactly, including on case-insensitive filesystems.
+                $arrEntries = @($objItem.EnumerateFileSystemInfos($strPart))
+                if ($arrEntries.Count -ne 1 -or -not [StringComparer]::Ordinal.Equals($arrEntries[0].Name, $strPart)) {
+                    throw 'Check path spelling and case. Stage intentional deletions or restore missing files before validation.'
+                }
+                $objItem = $arrEntries[0]
+                if ($objItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw 'Repository validation found a missing or linked path.'
+                }
+            }
+            if ($objItem -isnot [IO.FileInfo]) {
+                throw 'Git selected a non-file path for validation.'
+            }
+            [IO.FileInfo]$objItem
+        }
+    }
 
     function Get-ProStateKitTestFakeRuntimeBinary {
         if (-not [string]::IsNullOrWhiteSpace($script:fakeRuntimeBinaryPath) -and (Test-Path -LiteralPath $script:fakeRuntimeBinaryPath -PathType Leaf)) {
@@ -2038,8 +2192,8 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'pull_request:',
             'workflow_dispatch:',
             'actions/checkout@v6',
-            'actions/setup-node@v6',
-            'node-version: "20"',
+            'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+            'node-version: "24"',
             'npm ci --ignore-scripts',
             'actions/setup-python@v6',
             'python -m pip install pre-commit',
@@ -2069,8 +2223,8 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'tools/**',
             'bundle.manifest.template.json',
             'windows-latest',
-            'actions/setup-node@v6',
-            'node-version: "20"',
+            'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+            'node-version: "24"',
             'npm ci --ignore-scripts',
             'runtime/dsc/dsc.exe',
             './tools/Build-Bundle.ps1 -OutputPath $outputPath',
@@ -2103,8 +2257,8 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'schemas/**',
             'src/**',
             'tests/**',
-            'actions/setup-node@v6',
-            'node-version: "20"',
+            'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+            'node-version: "24"',
             'npm ci --ignore-scripts',
             'Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser',
             './src/tools/Invoke-SchemaLint.ps1',
@@ -2119,27 +2273,76 @@ Describe -Name 'Workflow guardrails' -Fixture {
     }
 
     It -Name 'PowerShell CI keeps analyzer and cross-platform Pester gates' -Test {
-        $workflowPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/powershell-ci.yml'
-        $workflow = Get-Content -LiteralPath $workflowPath -Raw
-        $requiredTerms = @(
-            'name: PowerShell CI',
-            'push:',
-            'pull_request:',
-            'workflow_dispatch:',
-            'PSScriptAnalyzerSettings.psd1',
-            'Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser',
-            './src/tools/Invoke-PSScriptAnalyzer.ps1',
-            'os: [ubuntu-latest, windows-latest, macos-latest]',
-            'Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser',
-            '$config.Run.Path = "tests/"',
-            '$config.Run.Exit = $true',
-            '$config.TestResult.Enabled = $true',
-            '$config.Output.Verbosity = "Detailed"',
-            'Invoke-Pester -Configuration $config'
-        )
+        $strPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/powershell-ci.yml'
+        $strYaml = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/js-yaml'
+        $strParser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
+        $strJson = Get-Content -LiteralPath $strPath -Raw | & node -e $strParser $strYaml
+        $LASTEXITCODE | Should -Be 0
+        $objWorkflow = $strJson | ConvertFrom-Json
+        $objWorkflow.name | Should -BeExactly 'PowerShell CI'
+        $objWorkflow.on.PSObject.Properties.Name | Should -Contain 'workflow_dispatch'
+        foreach ($strEvent in @('push', 'pull_request')) {
+            $objWorkflow.on.$strEvent.branches | Should -Be @('**')
+            $objWorkflow.on.$strEvent.paths | Should -Be @(
+                'planes/**', 'src/*.ps1', 'src/*.psm1', 'src/runner/**', 'src/tools/**', 'tests/**', 'tools/**',
+                '.github/workflows/powershell-ci.yml', '.github/linting/PSScriptAnalyzerSettings.psd1'
+            )
+        }
 
-        foreach ($requiredTerm in $requiredTerms) {
-            $workflow | Should -Match ([regex]::Escape($requiredTerm))
+        # The workflow contract verifies the complete commands and action pins.
+        $objLint = $objWorkflow.jobs.'powershell-lint'
+        $objLint.env.PSSCRIPTANALYZER_GATE_MODE | Should -BeExactly 'strict'
+        $strLint = ($objLint.steps | Where-Object -Property name -EQ -Value 'Run PSScriptAnalyzer').run
+        $arrTerms = @(
+            '.github/linting/PSScriptAnalyzerSettings.psd1',
+            'Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser',
+            'Get-PSScriptAnalyzerCandidate -RepositoryRoot $env:GITHUB_WORKSPACE -DirectoryVisibility All',
+            'if ($candidateSummary.SummaryCounts.Unsafe -gt 0)',
+            'Invoke-ScriptAnalyzer -Path $candidate.EscapedAnalyzerPath -Settings $settingsPath',
+            'Resolve-PSScriptAnalyzerGate',
+            'if ($gateResult.ShouldFail)'
+        )
+        foreach ($strTerm in $arrTerms) {
+            $strLint | Should -MatchExactly ([regex]::Escape($strTerm))
+        }
+
+        $objTest = $objWorkflow.jobs.test
+        $objTest.strategy.matrix.os | Should -Be @('ubuntu-latest', 'windows-latest', 'macos-latest')
+        $objTest.env.PESTER_TEST_ROOT | Should -BeExactly 'tests/'
+        $strPolicyPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflow-security-contract.yml'
+        $strPolicy = Get-Content -LiteralPath $strPolicyPath -Raw | & node -e $strParser $strYaml
+        $LASTEXITCODE | Should -Be 0
+        $objPolicy = ($strPolicy | ConvertFrom-Json).workflows.'.github/workflows/powershell-ci.yml'.jobs.test
+        $objTest.env.PESTER_VERSION | Should -Match '^\d+\.\d+\.\d+$'
+        $objTest.env.PESTER_VERSION | Should -BeExactly $objPolicy.controls.env.PESTER_VERSION
+        $objNode = $objPolicy.steps | Where-Object -Property name -EQ -Value 'Setup Node.js'
+        $arrSteps = $objTest.steps
+        ($arrSteps | Where-Object -Property name -EQ -Value 'Setup Node.js').with.'node-version' | Should -BeExactly $objNode.with.'node-version'
+        ($arrSteps | Where-Object -Property name -EQ -Value 'Install Node dependencies').run | Should -BeExactly 'npm ci --ignore-scripts'
+        $strInstall = ($arrSteps | Where-Object -Property name -EQ -Value 'Install Pester').run
+        $strInstall | Should -MatchExactly 'RequiredVersion = \$versionPester\.ToString\(\)'
+        $strInstall | Should -MatchExactly 'Install-Module @hashInstallParameters -Repository PSGallery -Force -Scope CurrentUser'
+        $strRun = ($arrSteps | Where-Object -Property name -EQ -Value 'Run Pester tests').run
+        foreach ($strCommand in @($strInstall, $strRun)) {
+            $strCommand | Should -MatchExactly '\$strGallerySource = ''https://www\.powershellgallery\.com/api/v2'''
+            $strCommand | Should -MatchExactly 'Import-Module -Name \$strPesterManifest -RequiredVersion \$versionPester'
+            $strCommand | Should -MatchExactly 'Get-Command -Name Invoke-Pester -ErrorAction Stop'
+            $strCommand | Should -MatchExactly '\$objConfigurationType\.Assembly\.Location\.StartsWith'
+            $strCommand | Should -MatchExactly 'exit \$LASTEXITCODE\s*\z'
+        }
+        $arrTerms = @(
+            '$strTestRoot = $env:PESTER_TEST_ROOT',
+            'Get-ChildItem -LiteralPath $strTestRoot -Filter ''*.Tests.ps1'' -Recurse -File',
+            'throw ''No Pester test files remain under the configured test root.''',
+            '$objConfig.Run.Container = @(',
+            '$objConfig.Run.Exit = $true',
+            '$objConfig.TestResult.Enabled = $true',
+            '$objConfig.TestResult.OutputFormat = ''NUnitXml''',
+            '$objConfig.Output.Verbosity = ''Detailed''',
+            'Invoke-Pester -Configuration $objConfig'
+        )
+        foreach ($strTerm in $arrTerms) {
+            $strRun | Should -MatchExactly ([regex]::Escape($strTerm))
         }
     }
 
@@ -2242,16 +2445,16 @@ Describe -Name 'Plane shim guardrails' -Fixture {
 }
 
 Describe -Name 'Initialization guardrails' -Fixture {
-    It -Name 'Post-public TODO retains all deferred public-flip tasks' -Test {
+    It -Name 'Public transition checklist records completed reporting tasks and retains open release work' -Test {
         $todoPath = Join-Path -Path $script:repoRoot -ChildPath '_TODO.md'
         $todo = Get-Content -LiteralPath $todoPath -Raw
         $expectedItems = @(
-            '- [ ] Change repository visibility from Private to Public.',
-            '- [ ] Enable Private Vulnerability Reporting (Settings -> Security -> Private vulnerability reporting).',
-            '- [ ] Replace private-staging security reporting text in `SECURITY.md` with PVR instructions and the advisory submission URL.',
-            '- [ ] Update `.github/ISSUE_TEMPLATE/config.yml` security URL to `https://github.com/franklesniak/ProStateKit/security/advisories/new`.',
-            '- [ ] Replace private-staging Code of Conduct reporting text in `CODE_OF_CONDUCT.md` with the final public contact method.',
-            '- [ ] Confirm the Discussions link in `.github/ISSUE_TEMPLATE/config.yml` resolves.',
+            '- [x] Change repository visibility from Private to Public.',
+            '- [x] Enable Private Vulnerability Reporting (Settings -> Security -> Private vulnerability reporting).',
+            '- [x] Replace private-staging security reporting text in `SECURITY.md` with PVR instructions and the advisory submission URL.',
+            '- [x] Update `.github/ISSUE_TEMPLATE/config.yml` security URL to `https://github.com/franklesniak/ProStateKit/security/advisories/new`.',
+            '- [x] Replace private-staging Code of Conduct reporting text in `CODE_OF_CONDUCT.md` with the final public contact method.',
+            '- [x] Confirm the Discussions link in `.github/ISSUE_TEMPLATE/config.yml` resolves.',
             '- [ ] Configure branch protection on `main` once workflow names and required checks have stabilized:',
             '- [ ] Pin the DSC version in `README.md`, `docs/contract.md`, sample manifests, and any deck references.',
             '- [ ] Run a dry release through `Tools/New-Package.ps1` after packaging is implemented and confirm `bundle.manifest.json` and SHA-256 checksum file are produced.',
@@ -2263,37 +2466,113 @@ Describe -Name 'Initialization guardrails' -Fixture {
         foreach ($expectedItem in $expectedItems) {
             $todo | Should -Match ([regex]::Escape($expectedItem))
         }
-        @([regex]::Matches($todo, '(?m)^- \[ \] ')).Count | Should -Be $expectedItems.Count
+        @([regex]::Matches($todo, '(?m)^- \[[x ]\] ')).Count | Should -Be $expectedItems.Count
     }
 
-    It -Name 'Repository text does not contain forbidden template or fake-hash markers' -Test {
-        $forbiddenMarkers = @(
-            'OWNER' + '/REPO',
-            '@' + 'OWNER',
-            '[INSERT CONTACT ' + 'METHOD]',
-            '[security contact ' + 'email]',
-            'copilot' + '-repo-template',
-            'copilot' + '_repo_template',
-            'my' + '-new-project',
-            'your' + '-repo-name',
-            'sha256' + '-placeholder'
+    It -Name 'Repository text rejects unresolved template markers and fake hashes outside reviewed examples' -Test {
+        # Build tokens separately. Commas between unparenthesized concatenations join them into one string.
+        $strOwner = 'OWNER' + '/REPO'
+        $strTemplate = 'copilot' + '-repo-template'
+        $strPackage = 'copilot' + '_repo_template'
+        $arrTokens = @(
+            $strOwner, $strTemplate, $strPackage, ('@' + 'OWNER'), ('[INSERT CONTACT ' + 'METHOD]'),
+            ('[security contact ' + 'email]'), ('my' + '-new-project'), ('your' + '-repo-name'), ('sha256' + '-placeholder')
         )
-        $excludedDirectoryPattern = '[\\/](\.git|node_modules|\.pre-commit-cache|\.npm-cache|\.pip-cache)[\\/]'
+        $arrTokens.Count | Should -Be 9
+        $strPattern = ($arrTokens | ForEach-Object { [regex]::Escape($_) }) -join '|'
+        $strSource = 'franklesniak/' + $strTemplate
+        $strRepository = 'https://github.com/' + $strSource
 
-        foreach ($file in Get-ChildItem -LiteralPath $script:repoRoot -File -Recurse -Force) {
-            if ($file.FullName -match $excludedDirectoryPattern) {
+        # Reviewed placeholder tooling, schema definitions and negative fixtures deliberately quote tokens.
+        # Only the lines containing these tokens are compared. Reject newly added examples until reviewed.
+        $hashReviewedLines = @{
+            '.github/workflows/check-placeholders.yml' = '7FD71755E185D9A4BD3165DBF40179E1761B63B8E1E1E3E453A329B2222F468F'
+            '.template-sync/instruction-contracts.yml' = '1529E08C47C45C670EA8F7D8E3370FB01A08FFAD2A68DE3C577ACFE64740715A'
+            'TEMPLATE_UPDATE_PROCEDURE.md' = 'A8550380158A6E2CCB4FE56E60DCE95F8FE0E36719ADDDE27831A54CE37C1034'
+            'templates/json/README.md' = '64EBC4E054EEEA0DBF833DDD87B370CC47A2E2D375DB58D8DD3D6C9570ED405F'
+            'templates/yaml/README.md' = '455C3EA64316CE2262DD968DA745C8E54BCA5F56CD9DFFB3F1FBB2D48FC21132'
+            'templates/yaml/yamllint.lenient.yml' = '2EFF2EC6ACD642FE39926D9AA2AF82E85146DBEFA3C18BC17D4631409AB5ADB3'
+            'templates/yaml/yamllint.strict.yml' = '767BFE67EE45CB21C7BDA99898E9605D4512338D0A97A45E92FCD67D8871425A'
+            '.github/instructions/docs.instructions.md' = '2E1A62D9A9F36B4AE87D90A18CC8C6BE57DAAC9CD5596CDC57A16E3D9FA10E4C'
+            '.github/instructions/yaml.instructions.md' = '72E46B384242F7B87BED2AE85D342E226D1BC1DAF0B5550CF07758CE4B0D6993'
+            '.github/scripts/replace-template-placeholders.py' = '2A38CFBC151D7955B5B10248F07DF1BA957189A26671151FD610CE516F278399'
+            '.github/scripts/validate_workflow_security.py' = '45E857EC38E7801B1A031760B0AEAED9E20AB48DBCD5FD62D0D36425F26E6AE2'
+            '.github/template-placeholders.json' = 'EF02421A9BBC5FBD9D7C0AC9B1401930E9BF58075FCA061124F6AB0014808184'
+            '.template-sync/manifest.yml' = '6AD1FA76291AE088C2AF6E42792AE02607DC01F9B7E4BACF762EABE73892DD3D'
+            '.template-sync/scripts/bootstrap_first_adoption.py' = '14816AF3341E8D88CD239B9BF1FEDA644C50254091CB44894C4CD6D56281A7DB'
+            '.template-sync/scripts/first_adoption_state.py' = 'B22D2DCAC81A93D22FD14E20958CB6A3DA8AA060153FE3C3C88C9F844A6F4BFC'
+            '.template-sync/scripts/generate_sync_candidates.py' = '0C943E654E540B050A6CBD70A00266198C229086FBD25A1CA1D9635240C4E167'
+            '.template-sync/scripts/materialize_downstream_adoption.py' = '50F2C3322505D29E88CEF6BAD95FEC2353B0A24F222F799123E20E8883827262'
+            '.template-sync/scripts/report_excluded_module_references.py' = '541BA9EBF5EACC867F6079DF0ED9B93B62FC96A534B83DC7D01575B7D5E9BC3F'
+            'schemas/template-placeholders.schema.json' = '138CBE900E1629C05A86C4D1D7FD087673E3D987A8F23D508B81E523E152B0EF'
+            'tests/instruction_contract_test_support.py' = 'DBA6DCFD47683554502BA299ABCFE2373B58C3ECBFD4A78F1F542323D47696EB'
+            'tests/test_bootstrap_first_adoption.py' = 'DBA6DCFD47683554502BA299ABCFE2373B58C3ECBFD4A78F1F542323D47696EB'
+            'tests/test_first_adoption_quality_reports.py' = '804F9EE270C538FA1046673AB484F078A143C9771054364084C242FAC801B227'
+            'tests/test_generate_sync_candidates.py' = 'E83BCF4F3C3B549B91F66EE189A333DC9E55FC813973EDEAA53A74EF6A8C2268'
+            'tests/test_instruction_profile.py' = 'D2D529715F8EE3380C787DB8200048DB3A49EE1D3361B141831D6E6345A7D56F'
+            'tests/test_instruction_profile_references.py' = '0DE93BA5E4F4A63C8B300544D598E514488B1AF98AB3F8DE5051E191BD340BF8'
+            'tests/test_instruction_yaml_duplicates.py' = 'C39C4CD6A91C1F388D9DF17FE1EAF6A91CE194E619604FA69262FA686DB94850'
+            'tests/test_materialize_downstream_adoption.py' = '0AD25663867D4D21F7DB99BA8F236E477B4FD87664ABC437CCAB3CEE51BACA69'
+            'tests/test_precommit_runner.py' = '2992199AAA1A176BDAC25C056C170E1FC9C411B9846A050A65C6CF11120BCCC6'
+            'tests/test_replace_template_placeholders.py' = '717530BA1B5F9E4B5558752F8C39580EBCD113101FB4D991293BD410C812760D'
+            'tests/test_report_excluded_module_references.py' = '34A379F3D63B7876ECD68F0EFCB8EFFCB475CC7DCEF53D56ACB1EA8ACD02CF9C'
+            'tests/test_run_first_adoption_checks.py' = '4CDA2C9155DEA454B2D827AC05B1BA72C9E1D5F7BF589678303008D9650AD55A'
+            'tests/test_template_manifest.py' = 'A63373F5225AE50D8FDEC6DB83B102DC37D23A2539085F50890951BFE3A325B5'
+            'tests/test_template_sync_materialization_helpers.py' = 'DBA6DCFD47683554502BA299ABCFE2373B58C3ECBFD4A78F1F542323D47696EB'
+            'tests/test_validate_downstream_adoption.py' = '1C6D4D021B5F98A94B78C467B197690352BA72DD9DF8FF9EA8459D4E4CD74F37'
+            'tests/test_validate_instruction_contracts.py' = '042DB7EA2D28632E3E6F8EC68BDB1EC34626E2BF6FF57E0485260897C174AF40'
+            'tests/test_validate_marker.py' = 'DBA6DCFD47683554502BA299ABCFE2373B58C3ECBFD4A78F1F542323D47696EB'
+            'tests/test_workflow_security_contract.py' = 'BEA9D65A710442B4AFC7A35CBBFB07AD7A801CF9544147C793F4614161309014'
+            'tests/test_workflow_security_lifecycle.py' = '188D2EB5C85FDDFA0CE6F091747EE7D0FB56729F6A465D5832036E9B45F19358'
+        }
+        foreach ($file in Get-ProStateKitValidationFile) {
+            $strPath = [IO.Path]::GetRelativePath($script:repoRoot, $file.FullName).Replace('\', '/')
+            $strText = [IO.File]::ReadAllText($file.FullName)
+            if ($strText -notmatch $strPattern) {
                 continue
             }
-
-            $content = Get-Content -LiteralPath $file.FullName -Raw -ErrorAction SilentlyContinue
-            if ($null -eq $content) {
+            $arrLines = @($strText -split '\r?\n' -match $strPattern)
+            if ($hashReviewedLines.ContainsKey($strPath)) {
+                ($hashReviewedLines.Keys -ccontains $strPath) | Should -BeTrue -Because $strPath
+                $arrBytes = [Text.Encoding]::UTF8.GetBytes(($arrLines -join "`n"))
+                [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($arrBytes)) |
+                    Should -BeExactly $hashReviewedLines[$strPath] -Because $strPath
+                $hashReviewedLines.Remove($strPath)
                 continue
             }
-
-            foreach ($forbiddenMarker in $forbiddenMarkers) {
-                $content | Should -Not -Match ([regex]::Escape($forbiddenMarker)) -Because $file.FullName
+            foreach ($strLine in $arrLines) {
+                $strCheck = $strLine
+                if ($strPath -ceq '.template-sync/marker.yml' -or $strPath -cmatch '^schemas/examples/template-sync-marker/(valid|invalid)/[^/]+\.yml$') {
+                    $strCheck = $strCheck.Replace("  source_repo: $strRepository.git", '')
+                } elseif ($strPath -cmatch '^schemas/examples/template-placeholders/(valid|invalid)/[^/]+\.json$') {
+                    $strCheck = $strCheck.Replace('"placeholder": "' + $strOwner + '"', '')
+                    $strCheck = $strCheck.Replace('"placeholder": "https://github.com/' + $strOwner + '/issues"', '')
+                } elseif ($strPath -cmatch '^schemas/(template-sync-[a-z-]+|instruction-contracts|instruction-profile|first-adoption-quality-suppressions|workflow-security-contract)\.schema\.json$') {
+                    $strCheck = $strCheck.Replace('"$id": "https://raw.githubusercontent.com/' + $strSource + '/HEAD/' + $strPath + '"', '')
+                } elseif ($strPath -ceq 'docs/finished-adoption-file-review.md') {
+                    $strCheck = $strCheck.Replace("[Issue #1156]($strRepository/issues/1156)", '')
+                } elseif ($strPath -cin @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.github/copilot-instructions.md',
+                        'docs/workflow-security.md', 'docs/copilot-setup.md', 'docs/PR_REVIEW_PROMPTS.md')) {
+                    $strCheck = $strCheck.Replace("$strRepository/blob/HEAD/", '').Replace("$strRepository/actions/runs/", '')
+                    $strCheck = $strCheck -creplace ([regex]::Escape("$strRepository/blob/") + '[0-9a-f]{40}/'), ''
+                    if ($strPath -cin @('AGENTS.md', 'CLAUDE.md')) {
+                        $strCheck = $strCheck.Replace('part of the `' + $strSource + '` template', '')
+                    }
+                    if ($strPath -ceq 'docs/PR_REVIEW_PROMPTS.md') {
+                        $strCheck = $strCheck.Replace('gh pr edit PR-NUMBER --repo ' + $strOwner + ' --add-reviewer', '')
+                    }
+                } elseif ($strPath -cin @('.github/workflow-security-contract.yml',
+                        '.github/workflows/markdownlint.yml', '.github/workflows/workflow-security.yml')) {
+                    $strCheck = $strCheck.Replace("github.repository == '$strSource'", '').Replace("github.repository != '$strSource'", '')
+                    $strCheck = $strCheck.Replace('name: Check for ' + $strOwner + ' Placeholders', '')
+                }
+                ($strCheck -match $strPattern) | Should -BeFalse -Because $strPath
             }
         }
+        $hashReviewedLines.Count | Should -Be 0 -Because (
+            'each reviewed path must still contain the expected markers. Unused paths: {0}' -f
+            (($hashReviewedLines.Keys | Sort-Object) -join ', ')
+        )
     }
 }
 
@@ -2684,6 +2963,9 @@ Describe -Name 'Issue template guardrails' -Fixture {
             $template = Get-Content -LiteralPath $templatePath -Raw
 
             $template | Should -Match '(?m)^\s+- triage\s*$'
+            $strOpening = $template -replace '\s+', ' '
+            $strExpectedNotice = 'body: - type: markdown attributes: value: > **Everyone who can see this repository can read this issue and its history.** Keep personal information, passwords and tokens out of text and images.'
+            $strOpening | Should -Match ([regex]::Escape($strExpectedNotice))
             foreach ($componentOption in $componentOptions) {
                 $template | Should -Match ('(?m)^\s+- {0}\s*$' -f [regex]::Escape($componentOption))
             }
@@ -2693,6 +2975,8 @@ Describe -Name 'Issue template guardrails' -Fixture {
     It -Name 'Bug report template asks for redacted evidence and blocks sensitive content' -Test {
         $bugTemplatePath = Join-Path -Path $script:repoRoot -ChildPath '.github/ISSUE_TEMPLATE/bug_report.yml'
         $bugTemplate = Get-Content -LiteralPath $bugTemplatePath -Raw
+        $strReportingInstructions = 'vulnerabilities into this form. Report vulnerabilities through the [private reporting form](https://github.com/franklesniak/ProStateKit/security/advisories/new). See the [security policy](https://github.com/franklesniak/ProStateKit/blob/HEAD/SECURITY.md) for instructions.'
+        ($bugTemplate -replace '\s+', ' ') | Should -Match ([regex]::Escape($strReportingInstructions))
         $requiredTerms = @(
             'Do not paste secrets',
             'tenant identifiers',
@@ -2718,12 +3002,11 @@ Describe -Name 'Issue template guardrails' -Fixture {
         }
     }
 
-    It -Name 'Issue contact links stay on private-staging security and fork-safe support targets' -Test {
+    It -Name 'Issue contact links use the private reporting form and fork-safe support targets' -Test {
         $configPath = Join-Path -Path $script:repoRoot -ChildPath '.github/ISSUE_TEMPLATE/config.yml'
         $config = Get-Content -LiteralPath $configPath -Raw
 
-        $config | Should -Match ([regex]::Escape('https://github.com/franklesniak/ProStateKit/security'))
-        $config | Should -Not -Match ([regex]::Escape('https://github.com/franklesniak/ProStateKit/security/advisories/new'))
+        $config | Should -Match '(?m)^  - name: Security Vulnerabilities\r?\n    url: https://github\.com/franklesniak/ProStateKit/security/advisories/new\r?$'
         $config | Should -Match ([regex]::Escape('https://github.com/franklesniak/ProStateKit/discussions'))
         $config | Should -Match ([regex]::Escape('https://github.com/franklesniak/ProStateKit#support'))
     }
@@ -2737,6 +3020,12 @@ Describe -Name 'Contribution instruction guardrails' -Fixture {
             '[contributing guidelines](https://github.com/franklesniak/ProStateKit/blob/HEAD/CONTRIBUTING.md)',
             'I have run `pre-commit run --all-files` locally or verified equivalent CI/pre-commit checks passed',
             'I have reviewed and committed all auto-fixes made by pre-commit hooks',
+            '### Data, Schemas and Workflows',
+            '- [ ] I ran the applicable data checks with pre-commit and verified that files and fixtures contain no personal data, secrets or production credentials.',
+            '- [ ] For each changed schema, I updated matching valid and invalid fixtures in the same commit unless protected-file isolation required separate commits in this change. I ran the applicable PowerShell tests.',
+            '- [ ] For nested schema examples, I ran `pytest tests/test_schema_examples.py -v`.',
+            '- [ ] For changes to schema hooks, I reviewed the validation documentation and obtained approval for any protected edits.',
+            '- [ ] For workflow changes, I ran `pre-commit run actionlint --all-files`.',
             'Detect behavior still maps to `dsc config test`',
             'Remediate behavior still verifies state after set',
             'Raw DSC output is preserved before normalization',
@@ -2826,14 +3115,14 @@ Describe -Name 'Contribution instruction guardrails' -Fixture {
             '"**/*.ps1"',
             '# PowerShell Writing Style',
             'Code **MUST** use 4 spaces for indentation, never tabs',
-            'Opening braces **MUST** be placed on same line (OTBS)',
+            'Bracing **MUST** follow the "One True Brace Style" (OTBS). Opening braces **MUST** be placed at the end of the statement line.',
             'Source `.ps1` files **MUST** be UTF-8 without BOM by default',
             'Functions **MUST** follow Verb-Noun pattern with approved verbs',
             'Aliases **MUST NOT** be used in code',
             'Public identifiers (functions, parameters, properties) **MUST** use PascalCase'
         )
         $requiredDocsTerms = @(
-            'applyTo: "**/*.md"',
+            'applyTo: "**/*.md,**/*.mdc"',
             '# Documentation Writing Style',
             'Documentation in this repository is treated as a **first-class engineering artifact**',
             '**Contract-first:** State behavior precisely.',
@@ -2921,15 +3210,15 @@ Describe -Name 'Data and Git attribute instruction guardrails' -Fixture {
 }
 
 Describe -Name 'Project policy document guardrails' -Fixture {
-    It -Name 'Security policy stays private-staging and sensitive-data safe' -Test {
+    It -Name 'Security policy links to private reports and protects sensitive data' -Test {
         $securityPath = Join-Path -Path $script:repoRoot -ChildPath 'SECURITY.md'
         $security = Get-Content -LiteralPath $securityPath -Raw
         $requiredTerms = @(
-            'Security reporting and handling guidance for the private-staging ProStateKit repository.',
-            'Preview staging; security fixes are handled before public release.',
+            'Security reporting and handling guidance for ProStateKit.',
+            'Preview. The maintainers address security issues before release.',
             'Do not report security vulnerabilities through public GitHub issues.',
-            'During private staging, security reports are handled through maintainer-only repository access.',
-            'Before public release, this repository will enable GitHub Private Vulnerability Reporting',
+            'Sign in to GitHub and [report the vulnerability privately](https://github.com/franklesniak/ProStateKit/security/advisories/new).',
+            'Coordinate disclosure privately with the maintainers through the GitHub advisory.',
             'Redact evidence before sharing it.',
             'Do not include secrets, tenant identifiers, customer data, private logs, unredacted transcripts, full raw evidence bundles, or sensitive endpoint inventory.',
             'SYSTEM context behavior and file-system access boundaries.',
@@ -2937,25 +3226,23 @@ Describe -Name 'Project policy document guardrails' -Fixture {
             'Runtime retrieval and secret-helper behavior.',
             'Evidence redaction for raw DSC output, transcripts, summaries, and normalized results.',
             'Bundle integrity, manifest validation, and SHA-256 checksums.',
-            'Supply-chain pinning for DSC, PowerShell, resources, modules, and scripts.',
-            'Public disclosure workflow will be documented after the public flip and Private Vulnerability Reporting setup are complete.'
+            'Supply-chain pinning for DSC, PowerShell, resources, modules, and scripts.'
         )
 
         foreach ($requiredTerm in $requiredTerms) {
             $security | Should -Match ([regex]::Escape($requiredTerm))
         }
 
-        $security | Should -Not -Match ([regex]::Escape('/security/advisories/new'))
+        $security | Should -Not -Match 'private staging|private-staging|maintainer-only repository access'
     }
 
-    It -Name 'Code of Conduct keeps private-staging reporting and public-contact TODO posture' -Test {
+    It -Name 'Code of Conduct directs reports to maintainer profile contacts' -Test {
         $codeOfConductPath = Join-Path -Path $script:repoRoot -ChildPath 'CODE_OF_CONDUCT.md'
         $codeOfConduct = Get-Content -LiteralPath $codeOfConductPath -Raw
         $requiredTerms = @(
             'Contributor Covenant 3.0 Code of Conduct',
             'Violating confidentiality.',
-            'To report a possible violation before public release, contact the maintainers through private repository channels.',
-            'A public reporting contact will be configured before this repository is made public.',
+            'Contact the maintainers via the contact information on their GitHub profiles.',
             'Community Moderators will keep investigation and enforcement actions as transparent as possible while prioritizing safety and confidentiality.',
             'This Code of Conduct applies within all community spaces',
             'This Code of Conduct is adapted from the Contributor Covenant, version 3.0'
@@ -3256,7 +3543,7 @@ Describe -Name 'Documentation and prompt guardrails' -Fixture {
             'Re-run `pwsh -File .\tools\Convert-ConfigYamlToJson.ps1` and inspect the generated JSON mirror.',
             'Explain operating model',
             'Open evidence and explain false-green prevention',
-            'TODO: replace targets with measured timings after two clean rehearsals.',
+            'Replace targets with measured timings after two clean rehearsals.',
             '## Release Readiness Gate',
             'pwsh -File .\tools\Test-ReleaseReadiness.ps1',
             'Expected preview result before those external actions are complete: exit `1` with a fail-closed readiness report.'
@@ -3327,7 +3614,7 @@ Describe -Name 'Validation command guardrails' -Fixture {
         $package = Get-Content -LiteralPath (Join-Path -Path $script:repoRoot -ChildPath 'package.json') -Raw |
             ConvertFrom-Json
 
-        $package.engines.node | Should -Be '>=20.0.0'
+        $package.engines.node | Should -Be '>=24.0.0'
         $package.dependencies.'js-yaml' | Should -Be '^4.1.1'
         $package.scripts.'lint:md' |
             Should -Be 'markdownlint-cli2 "**/*.md" "#node_modules" "#.pre-commit-cache" "#.npm-cache" "#.pip-cache"'
@@ -3368,13 +3655,107 @@ Describe -Name 'Validation command guardrails' -Fixture {
         }
     }
 
+    It -Name 'Analyzer settings include parse failures and all configured rule severities' -Test {
+        $strSettings = Join-Path -Path $script:repoRoot -ChildPath '.github/linting/PSScriptAnalyzerSettings.psd1'
+        $hashSettings = Import-PowerShellDataFile -LiteralPath $strSettings
+        foreach ($strLevel in @('Information', 'Warning', 'Error', 'ParseError')) {
+            $hashSettings.Severity | Should -Contain $strLevel
+        }
+        if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Set-ItResult -Skipped -Because 'Analyzer metadata requires PSScriptAnalyzer in the validation environment.'
+            return
+        }
+        $arrRules = @(Get-ScriptAnalyzerRule)
+        foreach ($strName in $hashSettings.Rules.Keys) {
+            $arrMatch = @($arrRules | Where-Object -Property RuleName -EQ -Value $strName)
+            $arrMatch.Count | Should -Be 1
+            $hashSettings.Severity | Should -Contain ([string]$arrMatch[0].Severity)
+        }
+        $arrFindings = @(Invoke-ScriptAnalyzer -ScriptDefinition 'if (' -Settings $hashSettings)
+        $arrFindings.Severity | Should -Contain 'ParseError'
+    }
+
+    It -Name 'Analyzer wrapper reports advisory findings and blocks every other severity and invocation failure' -Test {
+        $strWrapper = Join-Path -Path $script:repoRoot -ChildPath 'src/tools/Invoke-PSScriptAnalyzer.ps1'
+        $strSource = Join-Path -Path $TestDrive -ChildPath 'src'
+        $null = New-Item -ItemType Directory -Path $strSource -Force
+        Set-Content -LiteralPath (Join-Path -Path $strSource -ChildPath 'test#case.ps1') -Value '1'
+
+        # Exercise the real wrapper with controlled analyzer output and no additional module dependency.
+        function Invoke-ScriptAnalyzer {
+            # .SYNOPSIS
+            # Supplies synthetic findings to the analyzer wrapper test.
+            #
+            # .DESCRIPTION
+            # Returns advisory data and an optional additional finding based
+            # on the test severity. Throws for InvocationFailure or missing
+            # input values. Does not read files or run the real analyzer.
+            #
+            # .PARAMETER Path
+            # Nonempty path supplied by the wrapper.
+            #
+            # .PARAMETER Settings
+            # Nonempty settings path supplied by the wrapper.
+            #
+            # .EXAMPLE
+            # $strTestSeverity = 'Information'
+            # Invoke-ScriptAnalyzer -Path 'sample.ps1' -Settings 'test.psd1'
+            #
+            # # Returns the advisory finding in the test scope.
+            #
+            # .EXAMPLE
+            # $strTestSeverity = 'Warning'
+            # Invoke-ScriptAnalyzer -Path 'sample.ps1' -Settings 'test.psd1'
+            #
+            # # Returns the advisory finding followed by a warning.
+            #
+            # .INPUTS
+            # None. This test double does not accept pipeline input.
+            #
+            # .OUTPUTS
+            # System.Management.Automation.PSCustomObject. Synthetic findings.
+            #
+            # .NOTES
+            # PRIVATE/INTERNAL HELPER - This function is not part of the public
+            # API surface. Parameters, return shape and positional contract
+            # may change without notice.
+            #
+            # This function supports positional parameters for internal use:
+            #
+            #   Position 0: Path
+            #   Position 1: Settings
+            #
+            # Version: 1.0.20261229.0
+            [CmdletBinding()]
+            param([string] $Path, [string] $Settings)
+            if (-not $Path -or -not $Settings -or $strTestSeverity -eq 'InvocationFailure') {
+                throw 'Synthetic failure'
+            }
+            [pscustomobject]@{ Severity = 'Information'; RuleName = 'TestRule'; Line = 7; Message = 'secret excerpt' }
+            if ($strTestSeverity -ne 'Information') {
+                [pscustomobject]@{ Severity = $strTestSeverity; RuleName = 'OtherRule'; Line = 8 }
+            }
+        }
+
+        $strTestSeverity = 'Information'
+        $arrOutput = @(& $strWrapper -RepositoryRoot $TestDrive 6>&1)
+        $arrOutput.Count | Should -Be 1
+        [string]$arrOutput[0] | Should -Match 'severity=Information rule=TestRule line=7 path=.*test\\x23case\.ps1'
+        [string]$arrOutput[0] | Should -Not -Match 'secret excerpt|#|[\r\n]'
+        foreach ($strTestSeverity in @('Error', 'Warning', 'ParseError', 'Unexpected', '')) {
+            { & $strWrapper -RepositoryRoot $TestDrive 6>$null } | Should -Throw -ExpectedMessage '*found violations*'
+        }
+        $strTestSeverity = 'InvocationFailure'
+        { & $strWrapper -RepositoryRoot $TestDrive 6>$null } | Should -Throw -ExpectedMessage '*failed while analyzing*'
+    }
+
     It -Name 'PSScriptAnalyzer wrapper analyzes files individually and reports failing paths' -Test {
         $analyzerPath = Join-Path -Path $script:repoRoot -ChildPath 'src/tools/Invoke-PSScriptAnalyzer.ps1'
         $analyzer = Get-Content -LiteralPath $analyzerPath -Raw
         $requiredTerms = @(
             'foreach ($path in @(''.github/scripts'', ''src'', ''planes'', ''tests'', ''tools''))',
             'Get-ChildItem -LiteralPath $analysisPath -Include ''*.ps1'', ''*.psm1'' -Recurse -File',
-            'Path = $scriptPath.FullName',
+            'Path = $strAnalyzerPath',
             'PSScriptAnalyzer failed while analyzing {0}: {1}',
             'PSScriptAnalyzer found violations in {0}.'
         )
@@ -3434,7 +3815,7 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
         }
     }
 
-    It -Name 'Template Python Terraform and template-internal files remain removed' -Test {
+    It -Name 'Only reviewed Python validation tools remain alongside the product' -Test {
         $removedPaths = @(
             'pyproject.toml',
             '.github/workflows/python-ci.yml',
@@ -3459,16 +3840,181 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
                 Should -BeFalse -Because $removedPath
         }
 
-        $unexpectedFiles = @(
-            Get-ChildItem -LiteralPath $script:repoRoot -File -Recurse -Force -Include '*.tf', '*.tfvars', '*.py' |
-                Where-Object -FilterScript {
-                    $_.FullName -notmatch '[\\/](\.git|node_modules|\.pre-commit-cache|\.npm-cache|\.pip-cache)[\\/]'
-                }
+        # This reviewed list deliberately excludes Python applications and starter projects.
+        $approvedTools = @(
+            '.github/scripts/check-prohibited-placeholders.py',
+            '.github/scripts/fixed_input_spelling.py',
+            '.github/scripts/instruction_contract_core.py',
+            '.github/scripts/instruction_contract_support.py',
+            '.github/scripts/lint_nested_markdown_hook.py',
+            '.github/scripts/replace-template-placeholders.py',
+            '.github/scripts/validate-placeholder-schema-examples.py',
+            '.github/scripts/validate_workflow_security.py',
+            '.github/scripts/verify_vendored_style_guide.py',
+            '.template-sync/scripts/bootstrap_first_adoption.py',
+            '.template-sync/scripts/first_adoption_checklist.py',
+            '.template-sync/scripts/first_adoption_npm_evidence.py',
+            '.template-sync/scripts/first_adoption_quality_reports.py',
+            '.template-sync/scripts/first_adoption_state.py',
+            '.template-sync/scripts/generate_sync_candidates.py',
+            '.template-sync/scripts/initialize_adoption_journal.py',
+            '.template-sync/scripts/instruction_profile_migration.py',
+            '.template-sync/scripts/materialize_downstream_adoption.py',
+            '.template-sync/scripts/report_excluded_module_references.py',
+            '.template-sync/scripts/run_first_adoption_checks.py',
+            '.template-sync/scripts/selected_link_inventory.py',
+            '.template-sync/scripts/source_review_state.py',
+            '.template-sync/scripts/template_sync_materialization_helpers.py',
+            '.template-sync/scripts/validate_downstream_adoption.py',
+            '.template-sync/scripts/validate_instruction_contracts.py',
+            '.template-sync/scripts/validate_marker.py',
+            '.template-sync/scripts/vendored_guide_adoption_evidence.py',
+            '.template-sync/scripts/vendored_guide_adoption_report.py',
+            'tests/__init__.py',
+            'tests/_instruction_rendered_reference_child.py',
+            'tests/_instruction_rendered_reference_recording.py',
+            'tests/_pytest_compat.py',
+            'tests/instruction_contract_test_support.py',
+            'tests/instruction_rendered_reference.py',
+            'tests/instruction_rendered_reference_cli.py',
+            'tests/instruction_rendered_reference_manifest.py',
+            'tests/test_bootstrap_first_adoption.py',
+            'tests/test_check_prohibited_placeholders.py',
+            'tests/test_contract_wiring.py',
+            'tests/test_copilot_setup.py',
+            'tests/test_dependabot_schema.py',
+            'tests/test_first_adoption_quality_reports.py',
+            'tests/test_first_adoption_state.py',
+            'tests/test_fixed_input_spelling.py',
+            'tests/test_generate_sync_candidates.py',
+            'tests/test_initialize_adoption_journal.py',
+            'tests/test_instruction_input_limits.py',
+            'tests/test_instruction_input_spellings.py',
+            'tests/test_instruction_profile.py',
+            'tests/test_instruction_profile_output.py',
+            'tests/test_instruction_profile_references.py',
+            'tests/test_instruction_rendered_reference.py',
+            'tests/test_instruction_rendered_reference_footnotes.py',
+            'tests/test_instruction_rendered_reference_grammar.py',
+            'tests/test_instruction_rendered_reference_recorder.py',
+            'tests/test_instruction_yaml_duplicates.py',
+            'tests/test_materialize_downstream_adoption.py',
+            'tests/test_precommit_runner.py',
+            'tests/test_replace_template_placeholders.py',
+            'tests/test_report_excluded_module_references.py',
+            'tests/test_run_first_adoption_checks.py',
+            'tests/test_schema_examples.py',
+            'tests/test_template_manifest.py',
+            'tests/test_template_sync_materialization_helpers.py',
+            'tests/test_validate_downstream_adoption.py',
+            'tests/test_validate_instruction_contracts.py',
+            'tests/test_validate_instruction_contracts_claude.py',
+            'tests/test_validate_instruction_contracts_rendered.py',
+            'tests/test_validate_marker.py',
+            'tests/test_vendored_style_guide_provenance.py',
+            'tests/test_workflow_security_contract.py',
+            'tests/test_workflow_security_lifecycle.py'
         )
+        $projectFiles = @(Get-ProStateKitValidationFile)
+        $unexpectedFiles = @($projectFiles | Where-Object -FilterScript { $_.Extension -in @('.tf', '.tfvars') })
         $unexpectedFiles | Should -BeNullOrEmpty
+        $actualTools = @(
+            foreach ($file in $projectFiles) {
+                if ($file.Extension -eq '.py') {
+                    [System.IO.Path]::GetRelativePath($script:repoRoot, $file.FullName).Replace('\', '/')
+                }
+            }
+        )
+        Compare-Object -ReferenceObject $approvedTools -DifferenceObject $actualTools -CaseSensitive |
+            Should -BeNullOrEmpty
     }
 
-    It -Name 'Validation dependency configuration keeps required hooks and omits pip ecosystem updates' -Test {
+    It -Name 'Schema validation tools agree across hooks, contributor commands and data CI' -Test {
+        $strYaml = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/js-yaml'
+        $strParser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
+        $strHooks = Get-Content -LiteralPath (Join-Path $script:repoRoot '.pre-commit-config.yaml') -Raw | & node -e $strParser $strYaml
+        $LASTEXITCODE | Should -Be 0
+        $arrRepos = @(($strHooks | ConvertFrom-Json).repos | Where-Object -Property repo -CEQ 'https://github.com/python-jsonschema/check-jsonschema')
+        $arrRepos.Count | Should -Be 5 -Because 'each schema hook group must pin its validator'
+        $strVersion = $arrRepos[0].rev
+        $strVersion | Should -Match '^\d+\.\d+\.\d+$'
+        foreach ($objRepo in $arrRepos) {
+            $objRepo.rev | Should -BeExactly $strVersion -Because 'all schema hooks must use the same validator'
+        }
+
+        $strData = Get-Content -LiteralPath (Join-Path $script:repoRoot '.github/workflows/data-ci.yml') -Raw | & node -e $strParser $strYaml
+        $LASTEXITCODE | Should -Be 0
+        $arrSteps = ($strData | ConvertFrom-Json).jobs.'data-file-linting'.steps
+        $arrRuns = @($arrSteps | Where-Object -FilterScript { $_.PSObject.Properties.Name -ccontains 'run' } | ForEach-Object -MemberName run)
+        $hashSources = @{
+            'CONTRIBUTING.md' = Get-Content -LiteralPath (Join-Path $script:repoRoot 'CONTRIBUTING.md') -Raw
+            'windows-11-quickstart.md' = Get-Content -LiteralPath (Join-Path $script:repoRoot 'docs/runbooks/windows-11-quickstart.md') -Raw
+            'data-ci.yml' = $arrRuns -join [Environment]::NewLine
+        }
+        foreach ($strSource in $hashSources.Keys) {
+            $arrCommands = @($hashSources[$strSource] -split '\r?\n' -cmatch '^\s*python -m pip install\s+')
+            $arrPins = [regex]::Matches(($arrCommands -join [Environment]::NewLine), '(?<!\S)check-jsonschema==(\d+\.\d+\.\d+)(?!\S)')
+            $arrPins.Count | Should -Be 1 -Because "$strSource needs exactly one check-jsonschema installation pin"
+            $arrPins[0].Groups[1].Value | Should -BeExactly $strVersion -Because "$strSource must match the schema hooks"
+        }
+    }
+
+    It -Name 'Data CI invokes each project schema hook on the intended files' -Test {
+        $strYaml = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/js-yaml'
+        $strParser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
+        $strHooks = Get-Content -LiteralPath (Join-Path $script:repoRoot '.pre-commit-config.yaml') -Raw | & node -e $strParser $strYaml
+        $LASTEXITCODE | Should -Be 0
+        $arrHooks = ($strHooks | ConvertFrom-Json).repos.hooks
+        $strData = Get-Content -LiteralPath (Join-Path $script:repoRoot '.github/workflows/data-ci.yml') -Raw | & node -e $strParser $strYaml
+        $LASTEXITCODE | Should -Be 0
+        $arrSteps = ($strData | ConvertFrom-Json).jobs.'data-file-linting'.steps
+        $arrCandidates = @(
+            foreach ($objFile in Get-ProStateKitValidationFile) {
+                if ($objFile.Extension -eq '.json') {
+                    [IO.Path]::GetRelativePath($script:repoRoot, $objFile.FullName).Replace('\', '/')
+                }
+            }
+        )
+        $hashTargets = @{
+            'validate-wrapper-result-valid-examples' = @(
+                'schemas/examples/wrapper-result.valid.json',
+                'evidence/sample/compliant-detect/wrapper.result.json',
+                'evidence/sample/noncompliant-detect/wrapper.result.json',
+                'evidence/sample/parse-failure/wrapper.result.json',
+                'evidence/sample/partial-failure/wrapper.result.json',
+                'evidence/sample/successful-remediate/wrapper.result.json'
+            )
+            'validate-bundle-manifest-valid-examples' = @('schemas/examples/bundle-manifest.valid.json')
+            'validate-release-readiness-valid-examples' = @('schemas/examples/release-readiness.valid.json')
+            'validate-prostatekit-schemas' = @(
+                'schemas/wrapper-result.schema.json', 'schemas/bundle-manifest.schema.json', 'schemas/release-readiness.schema.json'
+            )
+        }
+        foreach ($strAlias in $hashTargets.Keys) {
+            $arrMatches = @($arrHooks | Where-Object -FilterScript {
+                    $_.PSObject.Properties.Name -ccontains 'alias' -and $_.alias -ceq $strAlias
+                })
+            $arrMatches.Count | Should -Be 1 -Because $strAlias
+            $objHook = $arrMatches[0]
+            if ($strAlias -eq 'validate-prostatekit-schemas') {
+                $objHook.id | Should -BeExactly 'check-metaschema'
+            } else {
+                $objHook.id | Should -BeExactly 'check-jsonschema'
+                $strSchema = $strAlias -replace '^validate-|-valid-examples$', ''
+                $objHook.args | Should -Be @('--schemafile', "schemas/$strSchema.schema.json")
+            }
+            $arrSelected = @($arrCandidates -cmatch $objHook.files)
+            Compare-Object -ReferenceObject $hashTargets[$strAlias] -DifferenceObject $arrSelected -CaseSensitive |
+                Should -BeNullOrEmpty -Because $strAlias
+            $strCommand = "pre-commit run $strAlias --all-files"
+            $arrInvocations = @($arrSteps | Where-Object -FilterScript {
+                    $_.PSObject.Properties.Name -ccontains 'run' -and $_.run -ceq $strCommand
+                })
+            $arrInvocations.Count | Should -Be 1 -Because $strAlias
+        }
+    }
+
+    It -Name 'Validation keeps the required hooks and a single pinned Python runner' -Test {
         $preCommitConfig = Get-Content -LiteralPath (Join-Path -Path $script:repoRoot -ChildPath '.pre-commit-config.yaml') -Raw
         $dependabotConfig = Get-Content -LiteralPath (Join-Path -Path $script:repoRoot -ChildPath '.github/dependabot.yml') -Raw
         $requiredHookText = @(
@@ -3487,6 +4033,28 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
         $dependabotConfig | Should -Match 'package-ecosystem: "npm"'
         $dependabotConfig | Should -Match 'package-ecosystem: "github-actions"'
         $dependabotConfig | Should -Match 'package-ecosystem: "pre-commit"'
-        $dependabotConfig | Should -Not -Match 'package-ecosystem: "pip"'
+        # The root pip updater covers any supported manifest. Reject new inputs and includes.
+        $manifests = @(
+            Get-ProStateKitValidationFile | Where-Object -FilterScript {
+                $_.Name -match '^(?:(?:requirements|constraints).*\.(?:txt|in|pip)|Pipfile(?:\.lock)?|setup\.(?:cfg|py)|pyproject\.toml|(?:poetry|uv|pdm|pylock)\.(?:toml|lock)|.*\.pip)$'
+            }
+        )
+        $manifests.Count | Should -Be 1
+        $manifests[0].FullName | Should -BeExactly (Join-Path $script:repoRoot 'requirements-pre-commit.txt')
+        $strRequirement = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($manifests[0].FullName))
+        $strRequirement | Should -MatchExactly '\Apre-commit==(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\r?\n)?\z'
+
+        $yamlModule = Join-Path $script:repoRoot 'node_modules/js-yaml'
+        $parser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
+        $parsed = $dependabotConfig | & node -e $parser $yamlModule
+        $LASTEXITCODE | Should -Be 0
+        $updates = ($parsed | ConvertFrom-Json).updates
+        $pip = @($updates | Where-Object -FilterScript { $_.'package-ecosystem' -eq 'pip' })
+        $pip.Count | Should -Be 1
+        $pip[0].directory | Should -BeExactly '/'
+        $pip[0].schedule.interval | Should -BeExactly 'weekly'
+        $group = $pip[0].groups.'pip-minor-patch'
+        $group.patterns | Should -Be @('*')
+        $group.'update-types' | Should -Be @('minor', 'patch')
     }
 }

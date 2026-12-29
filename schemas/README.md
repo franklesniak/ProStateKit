@@ -5,7 +5,7 @@
 
 - **Status:** Active
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-03
+- **Last Updated:** 2026-12-29
 - **Scope:** JSON Schema contracts and fixtures for ProStateKit evidence and bundle manifests.
 - **Related:** [JSON Writing Style](../.github/instructions/json.instructions.md), [YAML Writing Style](../.github/instructions/yaml.instructions.md), [Evidence Schema](../docs/evidence-schema.md), [Packaging](../docs/packaging.md)
 
@@ -19,20 +19,22 @@
 
 ## Validation
 
-Pre-commit and data CI validate the valid fixtures against their schemas and self-validate the schema files. Invalid fixtures are tested by Pester so the repository proves the schemas reject missing required fields.
-
-Run:
+Run these checks from the repository root after [setting up the validation tools](../CONTRIBUTING.md#development-setup). Each command selects a separate data CI check. The first also validates every `wrapper.result.json` in [sample evidence](../evidence/sample/). The last checks all three product schemas against their declared metaschemas.
 
 ```bash
-pre-commit run check-jsonschema --all-files
-pre-commit run check-metaschema --all-files
+pre-commit run validate-wrapper-result-valid-examples --all-files
+pre-commit run validate-bundle-manifest-valid-examples --all-files
+pre-commit run validate-release-readiness-valid-examples --all-files
+pre-commit run validate-prostatekit-schemas --all-files
 ```
 
-Run PowerShell schema tests with:
+Keep the product fixtures in the flat paths listed above. Pester checks that each valid example passes and its invalid counterpart fails. Update both fixtures with the schema in the same commit. Keep intentionally invalid data out of the positive hooks.
 
 ```powershell
 Invoke-Pester -Path tests/PowerShell -Output Detailed
 ```
+
+Template validation schemas use separate `schemas/examples/<schema-name>/valid/` and `invalid/` directories. Keep their dedicated checks separate from the product aliases and review validation documentation when hooks change.
 
 ## Fixture Rules
 

@@ -8,9 +8,19 @@ body:
   - type: markdown
     attributes:
       value: >
+        **Everyone who can see this repository can read this issue and its history.**
+        Keep personal information, passwords and tokens out of text and images.
+
+  - type: markdown
+    attributes:
+      value: >
         Do not paste secrets, tenant identifiers, customer data, private logs,
         unredacted transcripts, full evidence bundles, or security
         vulnerabilities into this form.
+
+        Report vulnerabilities through the
+        [private reporting form](https://github.com/franklesniak/ProStateKit/security/advisories/new).
+        See the [security policy](https://github.com/franklesniak/ProStateKit/blob/HEAD/SECURITY.md) for instructions.
 
   - type: checkboxes
     id: pre_flight

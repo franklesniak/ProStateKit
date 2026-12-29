@@ -7,15 +7,21 @@ description: "JSON authoring standards: strict-by-default, schema-backed, determ
 
 # JSON Writing Style
 
-**Version:** 1.2.20260503.3
+**Version:** 1.4.20261229.0
 
 ## Metadata
 
 - **Status:** Active
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-03
+- **Last Updated:** 2026-12-29
 - **Scope:** Defines authoring standards for JSON and JSONC files in this repository, including configuration, schemas, fixtures, generated metadata, and machine-readable contracts. Covers dialect policy, formatting, key ordering, naming, data modeling, schema usage, comments, security, and generated output.
-- **Related:** [Repository Copilot Instructions](../copilot-instructions.md), [`.gitattributes` Rules](./gitattributes.instructions.md), [YAML Writing Style](./yaml.instructions.md), [Schemas README](../../schemas/README.md), [Data-File CI Workflow (`data-ci.yml`)](../workflows/data-ci.yml)
+- **Related:** [Repository Copilot Instructions](../copilot-instructions.md)
+<!-- template-sync: begin baseline-reference-only -->
+- **Related baseline guidance:** [`.gitattributes` Rules](./gitattributes.instructions.md)
+<!-- template-sync: end baseline-reference-only -->
+<!-- template-sync: begin yaml-reference-only -->
+- **Related YAML guidance:** [YAML Writing Style](./yaml.instructions.md)
+<!-- template-sync: end yaml-reference-only -->
 
 ## Purpose and Scope
 
@@ -25,7 +31,9 @@ The guide applies to every `.json` and `.jsonc` file in the repository, includin
 
 > **Note:** This document uses [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) keywords (**MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, **MAY**) to indicate requirement levels.
 
+<!-- template-sync: begin baseline-reference-only -->
 Line-ending pinning, BOM behavior, end-of-file newline, and trailing whitespace policy for JSON files are governed by [`.gitattributes` Rules](./gitattributes.instructions.md); this guide does not duplicate or override those rules.
+<!-- template-sync: end baseline-reference-only -->
 
 ## Quick Reference Checklist
 
@@ -46,7 +54,7 @@ This repository recognizes two JSON dialects: strict JSON and JSONC. Other diale
 
 - Files with the `.json` extension **MUST** be strict JSON as defined by [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259). Strict JSON **MUST NOT** contain comments, trailing commas, unquoted keys, single-quoted strings, or any other non-RFC 8259 syntax.
 - Files with the `.jsonc` extension **MAY** be used **only** when the consuming tool explicitly documents support for JSONC (for example, the TypeScript compiler reading `tsconfig.json`, and some VS Code settings files). When in doubt, prefer `.json`.
-- The repository's `check-json` pre-commit hook validates `.json` files only. JSONC is **not** validated by `check-json`. Downstream repositories that need stronger enforcement for `.jsonc` files **SHOULD** add JSONC-aware tooling (for example, a JSONC-aware parser, linter, or schema validator) rather than retrofitting `check-json`.
+- The common `check-json` pre-commit hook validates `.json` files only. JSONC is **not** validated by `check-json`. Repositories that need stronger enforcement for `.jsonc` files **SHOULD** add JSONC-aware tooling (for example, a JSONC-aware parser, linter, or schema validator) rather than retrofitting `check-json`.
 - JSON5 is **not** included in this repository's defaults and **MUST NOT** be introduced without an explicit, documented project decision. The `applyTo` glob for this guide intentionally omits `.json5`.
 
 ## Formatting
@@ -55,7 +63,10 @@ This repository recognizes two JSON dialects: strict JSON and JSONC. Other diale
 - Keys and string values **MUST** be double-quoted. Single quotes and unquoted keys **MUST NOT** be used (this is required by strict JSON and is also the recommended style for JSONC).
 - Trailing commas **MUST NOT** appear in strict JSON. In JSONC files, trailing commas **MAY** be used only when the consuming tool documents support for them; otherwise they **SHOULD** be avoided to ease later conversion to strict JSON.
 - Objects with more than one entry **SHOULD** use one key-value pair per line to keep diffs reviewable.
-- Files **MUST** end with a single newline (enforced by the repository's `end-of-file-fixer` pre-commit hook). Line-ending and trailing-whitespace policy is governed by [`.gitattributes` Rules](./gitattributes.instructions.md).
+- Files **MUST** end with a single newline.
+<!-- template-sync: begin baseline-reference-only -->
+- When baseline is retained, its `end-of-file-fixer` pre-commit hook enforces the single-newline requirement. Line-ending and trailing-whitespace policy is governed by [`.gitattributes` Rules](./gitattributes.instructions.md).
+<!-- template-sync: end baseline-reference-only -->
 
 **Example (strict JSON):**
 
@@ -111,14 +122,23 @@ Schema location and shape:
 - Project-owned **closed** schemas **SHOULD** set `"additionalProperties": false` so that unknown keys are caught early.
 - Ecosystem-mirroring schemas (schemas that describe an external format the project does not own, for example, a third-party config) **MAY** leave additional properties open and **SHOULD** document why in the schema's `description` or in a sibling `README.md`.
 
-Shipped JSON validation tooling in this repository:
+Reference and discriminant constraints:
 
-- **`check-json`** — strict `.json` syntax validation, wired into [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) with an anchored `\.json$` pattern. JSONC files are intentionally excluded from `check-json`; downstream repositories that need stronger JSONC enforcement **SHOULD** add JSONC-aware tooling rather than retrofitting `check-json`.
-- **`check-jsonschema`** — JSON Schema validation. See [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) for the authoritative list of active hooks (which schemas are validated and against which `--schemafile` or built-in vendor schema). Add additional file-family-scoped hooks (project-owned `--schemafile` hooks for new schema-backed JSON families, or additional `--builtin-schema` hooks for tool-owned configuration files) as they are introduced.
-- **`check-metaschema`** — self-validates project-owned schemas against their declared JSON Schema metaschema, where wired up in [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml).
-- **Data-file CI** — [`.github/workflows/data-ci.yml`](../workflows/data-ci.yml) re-runs `check-json`, `check-yaml`, `yamllint`, `actionlint`, `check-jsonschema`, and `check-metaschema` so JSON and YAML enforcement can be made a required check via branch protection independent of the Python CI job.
+When a property's value must correspond to an identifier, key, reference value, tag or discriminant value (such as a `kind` field; see [Data Modeling](#data-modeling) for tagged objects), module name, path-like key, or similar project-owned contract value whose shape or allowed values are constrained elsewhere in the same schema, a sibling schema, or another schema in the same schema-backed file family, that property **SHOULD** reuse the constraint rather than being left as a permissive non-empty string. Apply these rules:
 
-See [Schemas README](../../schemas/README.md) for the worked example, the canonical downstream-removal checklist, and the future-work candidates that downstream repositories may opt into.
+- **Reuse before restating.** Prefer a shared `$defs` subschema referenced with `$ref` when the shared constraint lives in the same schema. Use a cross-file `$ref` only when the repository's validator setup reliably resolves that reference.
+- **Closed value sets.** Prefer `enum` for a closed set, or `const` for a single fixed value, especially a branch-specific tag or discriminant value such as `kind`, when the value is stable and maintainable in schema.
+- **Mirror with a drift guard.** When a constraint must be mirrored instead of reused directly, mirror the exact project-owned constraint, including case sensitivity, separator style, and path-safety rules, and guard against drift with an enforced check when practical, such as a schema-example test, semantic validator, generated closed set with a reproducibility check, or unit test. If no executable drift guard is practical, document the source of truth and why manual synchronization is acceptable.
+- **Shape is not existence.** A `pattern` constrains lexical shape only; it does not prove that the referenced identifier exists. Whole-value patterns **SHOULD** be anchored with `^` and `$` unless substring matching is intentional and documented. When a validator may read the pattern in Python's dialect (python-jsonschema, or check-jsonschema with `--regex-variant python`), end it with `$(?![\s\S])`, because Python's `$` also matches before a final line break. A class that negates `\s` **SHOULD** also name `\ufeff`, which ECMA-262's `\s` holds and Python's does not. Confirming referential existence requires a closed `enum` or `const`, a semantic validator, or a test.
+- **`format` is not a substitute.** Do not rely on `format` alone for project-specific identifier or reference constraints. JSON Schema Draft 2020-12 treats `format` as annotation by default unless assertion behavior is enabled by the validator or dialect; this repository's `check-jsonschema` usage checks supported formats by default and does not pass `--disable-formats`, while many JSON Schema validators do not check formats by default. When the contract requires a narrower constraint than `format` provides, pair `format` with an anchored project-owned `pattern`, a closed `enum` or `const`, or semantic validation.
+
+Validation tooling:
+
+- **Syntax validation.** Strict `.json` files **MUST** pass the repository's configured JSON syntax validator. When `check-json` is used, it validates strict JSON only; JSONC files need a JSONC-aware parser, linter, or schema validator if the repository wants automated JSONC enforcement.
+- **Schema validation.** Schema-backed JSON files **MUST** pass every schema validator configured for their file family in the repository's pre-commit hooks or CI. Where no hook exists yet for a schema-backed file family, authors **SHOULD** run the applicable validator locally before committing and SHOULD add a file-family-scoped validator when the contract becomes durable.
+- **Schema self-validation.** Project-owned schemas **SHOULD** be self-validated against their declared metaschema when the repository's validator supports that check.
+- **Example fixture tests.** Repositories that keep valid and invalid schema examples **SHOULD** test both sides of the contract: valid examples pass, and invalid examples fail. Invalid examples **MUST NOT** be wired directly into a normal passing schema-validation hook unless that hook is explicitly designed to expect failure.
+- **Active hook list.** When pre-commit or CI validation is retained, its configuration is the authoritative inventory of active validators. Repository-specific schema inventories, worked examples, removal checklists, and future validation candidates SHOULD live in the repository's schema documentation, if present.
 
 ## Comments and Documentation
 
@@ -137,7 +157,7 @@ See [Schemas README](../../schemas/README.md) for the worked example, the canoni
 ## Generated JSON
 
 - Generation **MUST** be reproducible: re-running the generator on the same inputs **MUST** produce byte-identical output. This is what makes diffs meaningful and what allows generated JSON to be safely committed.
-- Generated files **MUST** use stable formatting (consistent indentation, consistent quoting, consistent line endings). The producer **SHOULD** write files with LF line endings explicitly to interoperate with the repository's `.gitattributes` policy.
+- Generated files **MUST** use stable formatting (consistent indentation, consistent quoting, consistent line endings). The producer **SHOULD** write files with LF line endings explicitly; when baseline is retained, this also follows the repository's `.gitattributes` policy.
 - Where ordering is non-semantic (for example, the order of keys in an object), the generator **MUST** apply a stable, documented ordering (for example, sorted by key, or grouped in a documented order). Where ordering **is** semantic (for example, an array of pipeline steps), the generator **MUST** preserve input order.
 - Generated files **SHOULD** identify their source or generation command, either via a sibling `README.md` that names the generator, a top-level `"$generatedBy"` or similar property when the schema permits it, or a comment in the generator's own README. The identification **MUST NOT** violate the strict-JSON-no-comments rule: if the file is `.json`, use a property allowed by the schema or a sibling document, not an inline comment.
 
@@ -154,4 +174,4 @@ A JSON change is considered done when **all** of the following hold:
 - Strict JSON contains no comments; documentation lives in schemas and sibling docs.
 - No secrets are committed; example values are obviously fake.
 - Generated JSON is reproducible, stably formatted, stably ordered when ordering is non-semantic, and identifies its source or generation command.
-- `check-json` and any project-specific JSON or JSONC validators pass; `check-jsonschema` and `check-metaschema` pass for any schema-backed file family wired into pre-commit (see [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) for the authoritative active-hook list); pre-commit and Markdown checks pass for any associated documentation changes.
+- The repository's configured JSON or JSONC validators pass; schema and metaschema validators pass for any schema-backed file family wired into pre-commit or CI; retained schema-example tests pass after any schema or schema-example change. When pre-commit or Markdown checks are retained, the applicable checks pass for associated documentation changes.

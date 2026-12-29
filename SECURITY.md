@@ -5,21 +5,21 @@
 
 - **Status:** Active
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-03
-- **Scope:** Security reporting and handling guidance for the private-staging ProStateKit repository.
+- **Last Updated:** 2026-12-29
+- **Scope:** Security reporting and handling guidance for ProStateKit.
 - **Related:** [Secrets Guidance](docs/secrets.md), [Evidence Schema](docs/evidence-schema.md), [Packaging](docs/packaging.md)
 
 ## Supported Versions
 
 | Version | Support Status |
 | --- | --- |
-| `0.1.0` | Preview staging; security fixes are handled before public release. |
+| `0.1.0` | Preview. The maintainers address security issues before release. |
 
 ## Reporting A Vulnerability
 
 Do not report security vulnerabilities through public GitHub issues.
 
-During private staging, security reports are handled through maintainer-only repository access. Before public release, this repository will enable GitHub Private Vulnerability Reporting and update this document with the advisory submission link.
+Sign in to GitHub and [report the vulnerability privately](https://github.com/franklesniak/ProStateKit/security/advisories/new).
 
 ## What To Include
 
@@ -39,4 +39,4 @@ Do not include secrets, tenant identifiers, customer data, private logs, unredac
 
 ## Disclosure
 
-The maintainers will coordinate privately while the repository remains private. Public disclosure workflow will be documented after the public flip and Private Vulnerability Reporting setup are complete.
+Coordinate disclosure privately with the maintainers through the GitHub advisory.

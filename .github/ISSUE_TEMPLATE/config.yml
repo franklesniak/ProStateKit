@@ -5,7 +5,7 @@ contact_links:
     url: https://github.com/franklesniak/ProStateKit/blob/HEAD/CONTRIBUTING.md
     about: Read the contributing guide before opening an issue.
   - name: Security Vulnerabilities
-    url: https://github.com/franklesniak/ProStateKit/security
+    url: https://github.com/franklesniak/ProStateKit/security/advisories/new
     about: Report security issues privately; do not open a public issue.
   - name: Questions & Discussions
     url: https://github.com/franklesniak/ProStateKit/discussions
