@@ -15,8 +15,8 @@
     # Include default rules
     IncludeDefaultRules = $true
 
-    # Severity levels to enforce
-    Severity = @('Error', 'Warning')
+    # Both gates report Information and fail on parse errors, errors and warnings.
+    Severity = @('Error', 'Warning', 'Information', 'ParseError')
 
     # Code formatting rules (OTBS / K&R style)
     Rules = @{

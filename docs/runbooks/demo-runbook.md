@@ -5,7 +5,7 @@
 
 - **Status:** Draft
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-04
+- **Last Updated:** 2026-12-29
 - **Scope:** Reproducible demo path for ProStateKit. Commands are preview-stage and fail closed until pinned DSC runtime integration is completed.
 - **Related:** [Contract](../contract.md), [Troubleshooting](../troubleshooting.md), [Packaging](../packaging.md)
 
@@ -13,8 +13,8 @@
 
 - Windows lab endpoint with permission to test DSC v3 resources.
 - ProStateKit checkout or built bundle.
-- Node.js 20 or later for `ValidateBundle` / `Preflight` YAML parsing in the preview toolchain.
-- A bundle built after `npm install`, so the selected `js-yaml` parser dependency is packaged under `node_modules/`.
+- Node.js 20 or later for `ValidateBundle` / `Preflight` YAML parsing in the preview toolchain. Use a supported Node.js release on endpoints. Development and builds require Node.js 24 or later.
+- A bundle built after running `npm ci --ignore-scripts` in the development checkout, so the selected `js-yaml` parser dependency is packaged under `node_modules/`.
 - Pinned `dsc.exe` version for the checked-in config: `3.2.0`.
 - Resource path exercised by the checked-in config: `Microsoft.Windows/Registry` `=1.0.0`.
 - Deferred demo candidates: controlled local group and marker file.
@@ -35,7 +35,7 @@ pwsh -File .\tools\Build-Bundle.ps1
 
 Expected preview result without a pinned runtime: non-zero failure stating that the pinned DSC runtime is required, with no partial release artifact.
 
-If the build fails with a missing Node.js parser dependency, run `npm install` from the repository checkout and rerun `Build-Bundle.ps1`. Do not run `npm install` from the extracted lab bundle.
+If the build fails with a missing Node.js parser dependency, run `npm ci --ignore-scripts` from the root of the development checkout and rerun `Build-Bundle.ps1`. Do not install packages in the extracted lab bundle.
 
 ## Local Install Or Extraction
 
@@ -141,7 +141,7 @@ Fallback captures to prepare before the talk:
 | Run Remediate | 2 minutes |
 | Open evidence and explain false-green prevention | 3 minutes |
 
-TODO: replace targets with measured timings after two clean rehearsals.
+Replace targets with measured timings after two clean rehearsals.
 
 ## Release Readiness Gate
 

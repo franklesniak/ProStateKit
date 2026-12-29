@@ -1,3 +1,51 @@
+# .SYNOPSIS
+# Builds a ProStateKit deployment ZIP from a prepared checkout.
+#
+# .DESCRIPTION
+# Stages project files, parser dependencies and the pinned DSC runtime.
+# Writes a manifest, a ZIP file and its SHA-256 checksum. Use a dedicated
+# output directory. Before checking the runtime, the script attempts to
+# delete the staging directory, ZIP and checksum for this version and
+# the shared bundle.manifest.json in the output directory.
+#
+# .PARAMETER RepositoryRoot
+# Path to the prepared checkout. Defaults to the root above src/tools.
+#
+# .PARAMETER OutputPath
+# Directory for staged files and artifacts. Defaults to dist under the
+# current directory. Supply a full path for a custom directory.
+#
+# .PARAMETER Version
+# Bundle version for the manifest and artifact names. Defaults to 0.1.0.
+#
+# .EXAMPLE
+# ./src/tools/Build-Bundle.ps1
+#
+# # From the prepared checkout root, builds the default bundle and returns
+# # the path to ProStateKit-0.1.0.zip under dist.
+#
+# .EXAMPLE
+# $lab = Join-Path -Path $PWD.Path -ChildPath 'dist/lab'
+# ./src/tools/Build-Bundle.ps1 -OutputPath $lab -Version '0.1.0'
+#
+# # From the prepared checkout root, builds the same version in dist/lab
+# # and returns the ZIP path in that directory.
+#
+# .INPUTS
+# None. This script does not accept pipeline input.
+#
+# .OUTPUTS
+# System.String. The full path to the ZIP file on success.
+#
+# .NOTES
+# This script supports positional parameters:
+#
+#   Position 0: RepositoryRoot
+#   Position 1: OutputPath
+#   Position 2: Version
+#
+# Version: 1.0.20261229.0
+
 [CmdletBinding()]
 param(
     [string] $RepositoryRoot = (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent),
@@ -170,7 +218,13 @@ foreach ($relativeDependencyRoot in $nodeRuntimeDependencyRoots) {
     $sourceDependencyRoot = Join-Path -Path $repositoryRootFull -ChildPath $relativeDependencyRoot
     if (-not (Test-Path -LiteralPath $sourceDependencyRoot -PathType Container)) {
         throw [System.IO.DirectoryNotFoundException]::new(
-            ('Required Node.js parser dependency was not found. Run npm install before building the bundle: {0}' -f $sourceDependencyRoot),
+            (
+                (
+                    'Required Node.js parser dependency was not found. ' +
+                    'For a development checkout, run npm ci --ignore-scripts at the repository root. ' +
+                    'For an extracted bundle, obtain a complete bundle instead. Missing path: {0}'
+                ) -f $sourceDependencyRoot
+            ),
             $sourceDependencyRoot
         )
     }

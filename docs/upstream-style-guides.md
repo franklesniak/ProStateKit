@@ -1,0 +1,32 @@
+<!-- markdownlint-disable MD013 -->
+
+# Upstream Style Guide Origins
+
+The retained language instruction files are reviewed, vendored snapshots of generated upstream consumer guides. The template does not run the upstream generators. Reading and applying the retained guidance requires no live upstream fetch or source-repository write access. The immutable links below record origin; they grant no authority to change any repository.
+
+Template maintainers refresh these snapshots. Downstream owners normally review later changes through their existing selective template-update process, preserving local ownership, overrides, and explicit protected-file decisions. A direct upstream refresh is a separate owner-chosen action. This origin record does not replace `.template-sync/marker.yml` ownership or decision records when sync support is retained. Each source blob identifies the imported upstream content, not any later locally customized destination bytes; record deliberate local differences alongside the affected entry.
+
+From the candidate repository root, use the commands in the section for the retained language. The first command compares the working files in their Git storage representation. The second checks the stored origin and guide bytes at `HEAD`. To inspect another commit, replace `HEAD` with that commit’s SHA.
+
+After specific approval for a local metadata-only edit, pass `--metadata-only` to check that restoring just the recorded source Version and Last Updated values reproduces the complete imported blob. Keep those values stable until the next upstream refresh. Record the document-level fields approved for the local change and any deliberate body customization alongside the entry. Read the current local values from the candidate header. The result describes the candidate's relationship to the recorded import. Protected-file authorization and ownership decisions follow the repository's existing process.
+
+<!-- template-sync: begin powershell-reference-only -->
+
+## PowerShell
+
+```sh
+python .github/scripts/verify_vendored_style_guide.py powershell
+python .github/scripts/verify_vendored_style_guide.py powershell --revision HEAD
+```
+
+- **Source repository:** [franklesniak/PSStyleGuide](https://github.com/franklesniak/PSStyleGuide).
+- **Source commit:** `5de80f8d52028efa666042ffa9733dd63ef19534`.
+- **Imported consumer path:** [`powershell.instructions.md`](https://github.com/franklesniak/PSStyleGuide/blob/5de80f8d52028efa666042ffa9733dd63ef19534/powershell.instructions.md).
+- **Imported consumer Git blob:** `c608f7036ad031b93434b41716f8f49eae062bb5`.
+- **Imported Version:** `2.47.20261206.0`.
+- **Imported Last Updated:** `2026-12-06`.
+- **Generated status:** Upstream generates the consumer from normative `STYLE_GUIDE.md`; see its [source-ownership instructions](https://github.com/franklesniak/PSStyleGuide/blob/5de80f8d52028efa666042ffa9733dd63ef19534/AGENTS.md).
+- **Destination:** [`.github/instructions/powershell.instructions.md`](../.github/instructions/powershell.instructions.md).
+- **Deliberate local content differences:** None at import. The destination is a protected vendored snapshot, not a locally generated file.
+
+<!-- template-sync: end powershell-reference-only -->

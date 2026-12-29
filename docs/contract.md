@@ -5,7 +5,7 @@
 
 - **Status:** Draft
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-05-03
+- **Last Updated:** 2026-12-29
 - **Scope:** Defines the ProStateKit Runner contract, inputs, evidence outputs, and exit semantics for the current preview implementation.
 - **Related:** [README](../README.md), [Exit Codes](exit-codes.md), [Evidence Schema](evidence-schema.md), [Packaging](packaging.md)
 
@@ -89,4 +89,4 @@ Configuration documents MUST NOT contain secrets. Runtime retrieval MAY use `Mic
 
 ## Current Status
 
-The current Runner is a preview implementation. It validates local paths, rejects symlink escape paths, requires `bundle.manifest.json` before executing `PinnedBundle` runtime mode, validates the bundle manifest schema, rejects duplicate manifest file paths, enforces bundle manifest hashes, requires the selected `ConfigPath` to be covered by manifest hashes, supports the `InstalledPath` and guarded `LabLatest` runtime-mode surfaces, invokes DSC when a validated runtime is present, preserves raw output, writes normalized evidence, writes a sanitized wrapper transcript summary, and fails closed when runtime or parser proof is missing. The checked-in DSC fixture tests now cover multiple resource-output shapes, but they remain compatibility samples until the pinned runtime is selected and lab replayed. Packaging still fails closed until a real pinned DSC runtime and release manifest hashes are supplied. TODO: add lab-validated reboot orchestration behavior.
+The current Runner is a preview implementation. It validates local paths, rejects symlink escape paths, requires `bundle.manifest.json` before executing `PinnedBundle` runtime mode, validates the bundle manifest schema, rejects duplicate manifest file paths, enforces bundle manifest hashes, requires the selected `ConfigPath` to be covered by manifest hashes, supports the `InstalledPath` and guarded `LabLatest` runtime-mode surfaces, invokes DSC when a validated runtime is present, preserves raw output, writes normalized evidence, writes a sanitized wrapper transcript summary, and fails closed when runtime or parser proof is missing. The checked-in DSC fixture tests now cover multiple resource-output shapes, but they remain compatibility samples until the pinned runtime is selected and lab replayed. Packaging still fails closed until a real pinned DSC runtime and release manifest hashes are supplied. Reboot orchestration still requires implementation and lab validation.

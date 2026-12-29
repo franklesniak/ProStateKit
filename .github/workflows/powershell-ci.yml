@@ -32,40 +32,147 @@ permissions:
 
 jobs:
   powershell-lint:
+    permissions:
+      contents: read
     name: Lint (PSScriptAnalyzer)
     runs-on: ubuntu-latest
+    env:
+      # Keep strict as the template default. Existing repositories with
+      # warning debt may temporarily opt into first-adoption and should record
+      # that debt before tightening this value back to strict.
+      PSSCRIPTANALYZER_GATE_MODE: strict
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Install PSScriptAnalyzer
-        shell: pwsh
-        run: |
-          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
-            Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser
-          }
-          Import-Module PSScriptAnalyzer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Run PSScriptAnalyzer
         shell: pwsh
-        run: ./src/tools/Invoke-PSScriptAnalyzer.ps1
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          $settingsPath = Join-Path -Path $env:GITHUB_WORKSPACE -ChildPath ".github/linting/PSScriptAnalyzerSettings.psd1"
+          $candidateHelperPath = Join-Path -Path $env:GITHUB_WORKSPACE -ChildPath "src/tools/Resolve-PSScriptAnalyzerCandidate.ps1"
+          $gateHelperPath = Join-Path -Path $env:GITHUB_WORKSPACE -ChildPath "src/tools/Resolve-PSScriptAnalyzerGate.ps1"
+
+          foreach ($requiredPath in @($settingsPath, $candidateHelperPath, $gateHelperPath)) {
+            if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+              throw ("Required PowerShell lint dependency missing: {0}" -f $requiredPath)
+            }
+          }
+
+          . $candidateHelperPath
+          . $gateHelperPath
+
+          $candidateRecords = @(
+            Get-PSScriptAnalyzerCandidate -RepositoryRoot $env:GITHUB_WORKSPACE -DirectoryVisibility All
+          )
+          $candidateSummary = Get-PSScriptAnalyzerCandidateSummary -Candidate $candidateRecords
+          foreach ($summaryLine in @(ConvertTo-PSScriptAnalyzerCandidateSummaryLine -CandidateSummary $candidateSummary)) {
+            Write-Output $summaryLine
+          }
+
+          foreach ($unsafeCandidate in @($candidateSummary.Unsafe)) {
+            Write-Output (ConvertTo-PSScriptAnalyzerCandidateGitHubErrorCommand -Candidate $unsafeCandidate)
+          }
+
+          if ($candidateSummary.SummaryCounts.Unsafe -gt 0) {
+            Write-Output "::error::Unsafe PSScriptAnalyzer candidate path(s) found. See annotations and summary above."
+            exit 1
+          }
+
+          if ($candidateSummary.SummaryCounts.Selected -eq 0) {
+            Write-Output "Skipping PSScriptAnalyzer - no selected PowerShell analyzer inputs found."
+            exit 0
+          }
+
+          # PSGallery installs intermittently fail with transient errors (for
+          # example, "No match was found for the specified search criteria").
+          # Retry with exponential backoff so a single flaky response does not
+          # fail the whole job.
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            $maxAttempts = 5
+            $delaySeconds = 5
+            for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+              try {
+                Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser -ErrorAction Stop
+                break
+              } catch {
+                if ($attempt -eq $maxAttempts) {
+                  Write-Error "Install-Module PSScriptAnalyzer failed after $maxAttempts attempt(s): $($_.Exception.Message)"
+                  throw
+                }
+                Write-Warning "Install-Module PSScriptAnalyzer attempt $attempt of $maxAttempts failed: $($_.Exception.Message). Retrying in $delaySeconds second(s)..."
+                Start-Sleep -Seconds $delaySeconds
+                $delaySeconds = $delaySeconds * 2
+              }
+            }
+          }
+          Import-Module PSScriptAnalyzer
+
+          $analyzerFindings = [System.Collections.Generic.List[object]]::new()
+
+          foreach ($candidate in @($candidateSummary.Selected)) {
+            $displayPath = ConvertTo-PSScriptAnalyzerCandidateSingleLineText -Value $candidate.RepositoryRelativePath
+            Write-Output ("Analyzing: {0}" -f $displayPath)
+            $analyzerFindings.AddRange(@(
+              Invoke-ScriptAnalyzer -Path $candidate.EscapedAnalyzerPath -Settings $settingsPath
+            ))
+          }
+
+          $gateResult = Resolve-PSScriptAnalyzerGate `
+            -Mode $env:PSSCRIPTANALYZER_GATE_MODE `
+            -AnalyzerFinding $analyzerFindings `
+            -RepositoryRoot $env:GITHUB_WORKSPACE
+
+          foreach ($annotationCommand in $gateResult.AnnotationCommands) {
+            Write-Output $annotationCommand
+          }
+
+          Write-Output ""
+          foreach ($summaryLine in $gateResult.SummaryLines) {
+            Write-Output $summaryLine
+          }
+
+          if ($gateResult.IssueReadyMarkdown.Count -gt 0) {
+            Write-Output ""
+            Write-Output "Issue-ready PSScriptAnalyzer cleanup text:"
+            foreach ($issueLine in $gateResult.IssueReadyMarkdown) {
+              Write-Output $issueLine
+            }
+          }
+
+          if ($gateResult.ShouldFail) {
+            Write-Output "::error::PSScriptAnalyzer gate failed. See annotations and summary above."
+            exit 1
+          }
+
+          Write-Output "PowerShell lint gate passed."
 
   test:
+    permissions:
+      contents: read
     name: PowerShell Tests (Pester)
     runs-on: ${{ matrix.os }}
+    env:
+      PESTER_TEST_ROOT: tests/
+      PESTER_VERSION: '6.2.0'
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -75,17 +182,213 @@ jobs:
       - name: Install Pester
         shell: pwsh
         run: |
-          Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser
-          Import-Module Pester
+          $ErrorActionPreference = 'Stop'
+          # A Pester DLL in the runner remains resident even after Remove-Module.
+          $strChildScript = @'
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          $versionPester = [version]$env:PESTER_VERSION
+
+          if ($PSVersionTable.PSEdition -eq 'Desktop') {
+              $strFrameworkPath = 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full'
+              $intFrameworkRelease = Get-ItemPropertyValue -LiteralPath $strFrameworkPath -Name Release
+              if ($PSVersionTable.PSVersion -lt [version]'5.1' -or $intFrameworkRelease -lt 394802) {
+                  throw "Pester $versionPester requires Windows PowerShell 5.1 with .NET Framework 4.6.2 or later."
+              }
+          } elseif ($PSVersionTable.PSVersion -lt [version]'7.4') {
+              throw "Pester $versionPester requires PowerShell 7.4 or later on Core."
+          }
+
+          $strGallerySource = 'https://www.powershellgallery.com/api/v2'
+          $objGallery = Get-PSRepository -Name PSGallery -ErrorAction Stop
+          if ($objGallery.SourceLocation.TrimEnd('/') -cne $strGallerySource) {
+              throw 'PSGallery must use the official HTTPS PowerShell Gallery source.'
+          }
+
+          $hashInstallParameters = @{ Name = 'Pester'; RequiredVersion = $versionPester.ToString() }
+          if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+              # PowerShellGet rejects the change of publisher on a host with only inbox Pester.
+              $arrInstalledPester = @(Get-Module -ListAvailable -Name Pester)
+              $strInboxPath = Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules\Pester\3.4.0'
+              if ($arrInstalledPester.Count -eq 1 -and $arrInstalledPester[0].Version -eq [version]'3.4.0' -and
+                  [string]::Equals($arrInstalledPester[0].ModuleBase, $strInboxPath, [StringComparison]::OrdinalIgnoreCase)) {
+                  $strInboxManifest = Join-Path $strInboxPath 'Pester.psd1'
+                  $objSignature = Get-AuthenticodeSignature -LiteralPath $strInboxManifest
+                  if ($objSignature.Status -eq 'Valid' -and
+                      $objSignature.SignerCertificate.Subject -cmatch '(?:^|, )O=Microsoft Corporation(?:,|$)') {
+                      $hashInstallParameters.SkipPublisherCheck = $true
+                  }
+              }
+          }
+
+          # PSGallery can return transient errors. Retry five times at most.
+          $intMaxAttempts = 5
+          $intDelaySeconds = 5
+          for ($intAttempt = 1; $intAttempt -le $intMaxAttempts; $intAttempt++) {
+              try {
+                  Install-Module @hashInstallParameters -Repository PSGallery -Force -Scope CurrentUser -ErrorAction Stop
+                  break
+              } catch {
+                  if ($intAttempt -eq $intMaxAttempts) {
+                      throw
+                  }
+                  Write-Warning ("Pester install attempt {0} failed. Retrying in {1} second(s)." -f $intAttempt, $intDelaySeconds)
+                  Start-Sleep -Seconds $intDelaySeconds
+                  $intDelaySeconds *= 2
+              }
+          }
+
+          # Import the Gallery installation by its CurrentUser manifest path.
+          if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+              $strEditionDirectory = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'WindowsPowerShell' } else { 'PowerShell' }
+              $strDocuments = [Environment]::GetFolderPath('MyDocuments')
+              if (-not $strDocuments) {
+                  $strDocuments = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Documents'
+              }
+              $strUserModules = Join-Path (Join-Path $strDocuments $strEditionDirectory) 'Modules'
+              $objPathComparison = [StringComparison]::OrdinalIgnoreCase
+          } else {
+              $strUserModules = [System.Management.Automation.Platform]::SelectProductNameForDirectory('USER_MODULES')
+              $objPathComparison = [StringComparison]::Ordinal
+          }
+          $strPesterLocation = Join-Path (Join-Path $strUserModules 'Pester') $versionPester.ToString()
+          $arrPesterDeployment = @(
+              Get-InstalledModule -Name Pester -RequiredVersion $versionPester -ErrorAction Stop |
+                  Where-Object { [string]::Equals($_.InstalledLocation, $strPesterLocation, $objPathComparison) }
+          )
+          if ($arrPesterDeployment.Count -ne 1 -or $arrPesterDeployment[0].Name -ne 'Pester' -or
+              $arrPesterDeployment[0].Version -ne $versionPester -or $arrPesterDeployment[0].Repository -ne 'PSGallery' -or
+              $arrPesterDeployment[0].RepositorySourceLocation.TrimEnd('/') -cne $strGallerySource) {
+              throw "The expected CurrentUser Pester $versionPester Gallery installation could not be verified."
+          }
+
+          $strPesterManifest = Join-Path $strPesterLocation 'Pester.psd1'
+          $hashManifest = Import-PowerShellDataFile -LiteralPath $strPesterManifest -ErrorAction Stop
+          if ([version]$hashManifest.ModuleVersion -ne $versionPester -or $hashManifest.PrivateData.PSData['Prerelease']) {
+              throw "The CurrentUser Pester manifest does not identify the stable $versionPester release."
+          }
+          $objPesterModule = Import-Module -Name $strPesterManifest -RequiredVersion $versionPester -PassThru -ErrorAction Stop
+          $objInvokePester = Get-Command -Name Invoke-Pester -ErrorAction Stop
+          $objNewPesterConfiguration = Get-Command -Name New-PesterConfiguration -ErrorAction Stop
+          $objConfigurationType = 'PesterConfiguration' -as [type]
+          $strPesterPrefix = $strPesterLocation + [IO.Path]::DirectorySeparatorChar
+          if ($objPesterModule.Name -ne 'Pester' -or $objPesterModule.Version -ne $versionPester -or
+              -not [string]::Equals($objPesterModule.ModuleBase, $strPesterLocation, $objPathComparison) -or
+              -not [string]::Equals($objInvokePester.Module.Path, $objPesterModule.Path, $objPathComparison) -or
+              -not [string]::Equals($objNewPesterConfiguration.Module.Path, $objPesterModule.Path, $objPathComparison) -or
+              $null -eq $objConfigurationType -or
+              -not $objConfigurationType.Assembly.Location.StartsWith($strPesterPrefix, $objPathComparison)) {
+              throw "This process did not load the CurrentUser Pester $versionPester package."
+          }
+          Write-Host "Pester version: $versionPester (PowerShell $($PSVersionTable.PSVersion), process $PID)"
+          '@
+          $strEngine = (Get-Process -Id $PID).Path
+          $strEncodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($strChildScript))
+          $PSNativeCommandUseErrorActionPreference = $false
+          & $strEngine -NoLogo -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $strEncodedCommand
+          exit $LASTEXITCODE
 
       - name: Run Pester tests
         shell: pwsh
         run: |
-          $config = New-PesterConfiguration
-          $config.Run.Path = "tests/"
-          $config.Run.Exit = $true
-          $config.TestResult.Enabled = $true
-          $config.TestResult.OutputFormat = "NUnitXml"
-          $config.TestResult.OutputPath = "testResults.xml"
-          $config.Output.Verbosity = "Detailed"
-          Invoke-Pester -Configuration $config
+          $ErrorActionPreference = 'Stop'
+          # A Pester DLL in the runner remains resident even after Remove-Module.
+          $strChildScript = @'
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          $versionPester = [version]$env:PESTER_VERSION
+
+          if ($PSVersionTable.PSEdition -eq 'Desktop') {
+              $strFrameworkPath = 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full'
+              $intFrameworkRelease = Get-ItemPropertyValue -LiteralPath $strFrameworkPath -Name Release
+              if ($PSVersionTable.PSVersion -lt [version]'5.1' -or $intFrameworkRelease -lt 394802) {
+                  throw "Pester $versionPester requires Windows PowerShell 5.1 with .NET Framework 4.6.2 or later."
+              }
+          } elseif ($PSVersionTable.PSVersion -lt [version]'7.4') {
+              throw "Pester $versionPester requires PowerShell 7.4 or later on Core."
+          }
+
+          $strGallerySource = 'https://www.powershellgallery.com/api/v2'
+          $objGallery = Get-PSRepository -Name PSGallery -ErrorAction Stop
+          if ($objGallery.SourceLocation.TrimEnd('/') -cne $strGallerySource) {
+              throw 'PSGallery must use the official HTTPS PowerShell Gallery source.'
+          }
+
+          # Import the Gallery installation by its CurrentUser manifest path.
+          if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+              $strEditionDirectory = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'WindowsPowerShell' } else { 'PowerShell' }
+              $strDocuments = [Environment]::GetFolderPath('MyDocuments')
+              if (-not $strDocuments) {
+                  $strDocuments = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Documents'
+              }
+              $strUserModules = Join-Path (Join-Path $strDocuments $strEditionDirectory) 'Modules'
+              $objPathComparison = [StringComparison]::OrdinalIgnoreCase
+          } else {
+              $strUserModules = [System.Management.Automation.Platform]::SelectProductNameForDirectory('USER_MODULES')
+              $objPathComparison = [StringComparison]::Ordinal
+          }
+          $strPesterLocation = Join-Path (Join-Path $strUserModules 'Pester') $versionPester.ToString()
+          $arrPesterDeployment = @(
+              Get-InstalledModule -Name Pester -RequiredVersion $versionPester -ErrorAction Stop |
+                  Where-Object { [string]::Equals($_.InstalledLocation, $strPesterLocation, $objPathComparison) }
+          )
+          if ($arrPesterDeployment.Count -ne 1 -or $arrPesterDeployment[0].Name -ne 'Pester' -or
+              $arrPesterDeployment[0].Version -ne $versionPester -or $arrPesterDeployment[0].Repository -ne 'PSGallery' -or
+              $arrPesterDeployment[0].RepositorySourceLocation.TrimEnd('/') -cne $strGallerySource) {
+              throw "The expected CurrentUser Pester $versionPester Gallery installation could not be verified."
+          }
+
+          $strPesterManifest = Join-Path $strPesterLocation 'Pester.psd1'
+          $hashManifest = Import-PowerShellDataFile -LiteralPath $strPesterManifest -ErrorAction Stop
+          if ([version]$hashManifest.ModuleVersion -ne $versionPester -or $hashManifest.PrivateData.PSData['Prerelease']) {
+              throw "The CurrentUser Pester manifest does not identify the stable $versionPester release."
+          }
+          $objPesterModule = Import-Module -Name $strPesterManifest -RequiredVersion $versionPester -PassThru -ErrorAction Stop
+          $objInvokePester = Get-Command -Name Invoke-Pester -ErrorAction Stop
+          $objNewPesterConfiguration = Get-Command -Name New-PesterConfiguration -ErrorAction Stop
+          $objConfigurationType = 'PesterConfiguration' -as [type]
+          $strPesterPrefix = $strPesterLocation + [IO.Path]::DirectorySeparatorChar
+          if ($objPesterModule.Name -ne 'Pester' -or $objPesterModule.Version -ne $versionPester -or
+              -not [string]::Equals($objPesterModule.ModuleBase, $strPesterLocation, $objPathComparison) -or
+              -not [string]::Equals($objInvokePester.Module.Path, $objPesterModule.Path, $objPathComparison) -or
+              -not [string]::Equals($objNewPesterConfiguration.Module.Path, $objPesterModule.Path, $objPathComparison) -or
+              $null -eq $objConfigurationType -or
+              -not $objConfigurationType.Assembly.Location.StartsWith($strPesterPrefix, $objPathComparison)) {
+              throw "This process did not load the CurrentUser Pester $versionPester package."
+          }
+          Write-Host "Pester version: $versionPester (PowerShell $($PSVersionTable.PSVersion), process $PID)"
+
+          $strTestRoot = $env:PESTER_TEST_ROOT
+          $arrTestFiles = @(Get-ChildItem -LiteralPath $strTestRoot -Filter '*.Tests.ps1' -Recurse -File)
+          if ($arrTestFiles.Count -eq 0) {
+              throw 'No Pester test files remain under the configured test root.'
+          }
+
+          # Keep the previous directory selection. Pester 6 directory discovery includes hidden tests.
+          $objConfig = New-PesterConfiguration
+          $objConfig.Run.Path = @()
+          $objConfig.Run.Container = @(
+              foreach ($objTestFile in $arrTestFiles) {
+                  # Pester reads the FileInfo's PSPath through a wildcard-aware cmdlet.
+                  if ($PSVersionTable.PSEdition -eq 'Desktop') {
+                      $objTestFile.PSPath = $objTestFile.PSPath -replace '([`*?\[\]])', '`$1'
+                  }
+                  $objTestContainer = [Pester.ContainerInfo]::Create()
+                  $objTestContainer.Type = 'File'
+                  $objTestContainer.Item = $objTestFile
+                  $objTestContainer
+              }
+          )
+          $objConfig.Run.Exit = $true
+          $objConfig.Output.Verbosity = 'Detailed'
+          $objConfig.TestResult.Enabled = $true
+          $objConfig.TestResult.OutputFormat = 'NUnitXml'
+          $objConfig.TestResult.OutputPath = 'testResults.xml'
+
+          Invoke-Pester -Configuration $objConfig
+          '@
+          $strEngine = (Get-Process -Id $PID).Path
+          $strEncodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($strChildScript))
+          $PSNativeCommandUseErrorActionPreference = $false
+          & $strEngine -NoLogo -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $strEncodedCommand
+          exit $LASTEXITCODE

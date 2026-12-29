@@ -5,6 +5,12 @@ labels:
   - documentation
   - triage
 body:
+  - type: markdown
+    attributes:
+      value: >
+        **Everyone who can see this repository can read this issue and its history.**
+        Keep personal information, passwords and tokens out of text and images.
+
   - type: checkboxes
     id: pre_flight
     attributes:

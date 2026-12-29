@@ -1,0 +1,124 @@
+# Setup prepares selected validation tools; retained CI remains authoritative.
+name: Copilot Setup Steps
+
+on:
+  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copilot-setup-steps:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python for retained validation tools
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install shared validator dependencies
+        run: python -m pip install PyYAML==6.0.5 jsonschema==4.26.0
+
+      # template-sync: begin baseline-only
+      - name: Install pre-commit
+        shell: python
+        run: |
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          requirement = Path("requirements-pre-commit.txt").read_text(encoding="utf-8").strip()
+          if re.fullmatch(r"pre-commit==[0-9]+\.[0-9]+\.[0-9]+", requirement) is None:
+              raise SystemExit("requirements-pre-commit.txt must contain one exact pre-commit pin")
+          subprocess.run(
+              [sys.executable, "-m", "pip", "install", "--requirement", "requirements-pre-commit.txt"],
+              check=True,
+          )
+          expected = requirement.replace("==", " ", 1)
+          actual = subprocess.check_output(["pre-commit", "--version"], text=True).strip()
+          if actual != expected:
+              raise SystemExit(f"pre-commit version mismatch: expected {expected}, got {actual}")
+          print(actual)
+      # template-sync: end baseline-only
+
+      # template-sync: begin markdown-only
+      - name: Setup Node.js for Markdown
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install root Markdown dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Verify root Markdown dependencies
+        run: npm ls --depth=0
+      # template-sync: end markdown-only
+
+      # template-sync: begin powershell-only
+      - name: Install PowerShell validation modules
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          $versionPester = [version]'6.2.0'
+          if ($PSVersionTable.PSVersion -lt [version]'7.4') {
+              throw "Pester $versionPester requires PowerShell 7.4 or later on Core."
+          }
+
+          $strGallerySource = 'https://www.powershellgallery.com/api/v2'
+          $objGallery = Get-PSRepository -Name PSGallery -ErrorAction Stop
+          if ($objGallery.SourceLocation.TrimEnd('/') -cne $strGallerySource) {
+              throw 'PSGallery must use the official HTTPS PowerShell Gallery source.'
+          }
+
+          Install-Module -Name PSScriptAnalyzer -Repository PSGallery -Force -Scope CurrentUser -ErrorAction Stop
+          Install-Module -Name Pester -RequiredVersion $versionPester -Repository PSGallery -Force -Scope CurrentUser -ErrorAction Stop
+
+          $strUserModules = [System.Management.Automation.Platform]::SelectProductNameForDirectory('USER_MODULES')
+          $objPathComparison = [StringComparison]::Ordinal
+          $strPesterLocation = Join-Path (Join-Path $strUserModules 'Pester') $versionPester.ToString()
+          $arrPesterDeployment = @(
+              Get-InstalledModule -Name Pester -RequiredVersion $versionPester -ErrorAction Stop |
+                  Where-Object { [string]::Equals($_.InstalledLocation, $strPesterLocation, $objPathComparison) }
+          )
+          if ($arrPesterDeployment.Count -ne 1 -or $arrPesterDeployment[0].Name -ne 'Pester' -or
+              $arrPesterDeployment[0].Version -ne $versionPester -or $arrPesterDeployment[0].Repository -ne 'PSGallery' -or
+              $arrPesterDeployment[0].RepositorySourceLocation.TrimEnd('/') -cne $strGallerySource) {
+              throw "The expected CurrentUser Pester $versionPester Gallery installation could not be verified."
+          }
+
+          $strPesterManifest = Join-Path $strPesterLocation 'Pester.psd1'
+          $hashManifest = Import-PowerShellDataFile -LiteralPath $strPesterManifest -ErrorAction Stop
+          if ([version]$hashManifest.ModuleVersion -ne $versionPester -or $hashManifest.PrivateData.PSData['Prerelease']) {
+              throw "The CurrentUser Pester manifest does not identify the stable $versionPester release."
+          }
+          $objPesterModule = Import-Module -Name $strPesterManifest -RequiredVersion $versionPester -PassThru -ErrorAction Stop
+          $objInvokePester = Get-Command -Name Invoke-Pester -ErrorAction Stop
+          $objNewPesterConfiguration = Get-Command -Name New-PesterConfiguration -ErrorAction Stop
+          $objConfigurationType = 'PesterConfiguration' -as [type]
+          $strPesterPrefix = $strPesterLocation + [IO.Path]::DirectorySeparatorChar
+          if ($objPesterModule.Name -ne 'Pester' -or $objPesterModule.Version -ne $versionPester -or
+              -not [string]::Equals($objPesterModule.ModuleBase, $strPesterLocation, $objPathComparison) -or
+              -not [string]::Equals($objInvokePester.Module.Path, $objPesterModule.Path, $objPathComparison) -or
+              -not [string]::Equals($objNewPesterConfiguration.Module.Path, $objPesterModule.Path, $objPathComparison) -or
+              $null -eq $objConfigurationType -or
+              -not $objConfigurationType.Assembly.Location.StartsWith($strPesterPrefix, $objPathComparison)) {
+              throw "This process did not load the CurrentUser Pester $versionPester package."
+          }
+
+          Import-Module PSScriptAnalyzer -ErrorAction Stop
+          Get-Module -Name PSScriptAnalyzer, Pester | Select-Object Name, Version
+      # template-sync: end powershell-only
