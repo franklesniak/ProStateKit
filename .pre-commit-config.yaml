@@ -425,6 +425,12 @@ repos:
         pass_filenames: false
         types:
           - markdown
+      - id: test-markdown-links
+        name: Test the local Markdown link checker
+        entry: npm run test:md:links
+        language: system
+        pass_filenames: false
+        always_run: true
   # template-sync: end markdown-only
 
 # End of optional hook sections.

@@ -1209,7 +1209,7 @@ function Resolve-PSScriptAnalyzerGate {
     $intTotalCount = $listNormalizedFinding.Count
     $boolShouldFail = ($intBlockingCount -gt 0)
     $strRecommendedMode = 'strict'
-    if (($intErrorCount -eq 0) -and ($intUnknownSeverityCount -eq 0) -and (($intWarningCount + $intInformationCount) -gt 0)) {
+    if (($intErrorCount -eq 0) -and ($intUnknownSeverityCount -eq 0) -and ($intWarningCount -gt 0)) {
         $strRecommendedMode = 'first-adoption'
     }
 

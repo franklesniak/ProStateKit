@@ -2474,12 +2474,34 @@ def test_materialized_github_baseline_without_python_retains_runner_consumers(
     assert (target_root / "requirements-pre-commit.txt").is_file()
     assert (target_root / ".pre-commit-config.yaml").is_file()
     assert not (target_root / "pyproject.toml").exists()
+    preview = ".github/workflows/auto-fix-precommit.yml"
+    _, module_order, mappings = materializer.load_validated_manifest_context(REPO_ROOT)
+    preview_mappings = [mapping for mapping in mappings if mapping.pattern == preview]
+    assert len(preview_mappings) == 1
+    assert preview_mappings[0].requires_all == {"baseline", "github-actions"}
+    marker = REPO_ROOT / ".template-sync/marker.yml"
+    removed = False
+    if marker.exists():
+        _, overrides, *_ = downstream_validator.load_validated_marker_context(
+            REPO_ROOT,
+            marker,
+            REPO_ROOT / "schemas/template-sync-marker.schema.json",
+            set(module_order),
+        )
+        removed = any(
+            override.path == preview and override.default_decision == "REMOVE-LOCAL"
+            for override in overrides
+        )
+
     for relative_path in (
         ".github/workflows/precommit-ci.yml",
         ".github/workflows/data-ci.yml",
-        ".github/workflows/auto-fix-precommit.yml",
+        preview,
     ):
         workflow_path = target_root / relative_path
+        if relative_path == preview and removed:
+            assert not workflow_path.exists(), relative_path
+            continue
         assert workflow_path.is_file(), relative_path
         assert 'Path("requirements-pre-commit.txt")' in read_file(workflow_path)
         workflow = yaml.safe_load(read_file(workflow_path))

@@ -71,16 +71,62 @@ Expected result:
 
 ## Step 3 - Install Validation Tools
 
-From a non-elevated PowerShell 7.4 or later window, install the validation modules for your account. Confirm the PSGallery source before accepting any installation prompt.
+From a non-elevated PowerShell 7.4 or later window, check the package source.
 
 ```powershell
-Install-Module -Name Pester -RequiredVersion 6.2.0 -Repository PSGallery -Scope CurrentUser
-Install-Module -Name PSScriptAnalyzer -Repository PSGallery -Scope CurrentUser
-Import-Module -Name Pester -RequiredVersion 6.2.0
-Get-Module -Name Pester
+Get-PSRepository -Name PSGallery | Select-Object -Property Name, SourceLocation
 ```
 
-Confirm that the loaded Pester version is 6.2.0. Install the Python tools after cloning so the runner version comes from the checkout.
+Continue only if the source is `https://www.powershellgallery.com/api/v2` with an optional trailing slash. Start with the normal Pester installation.
+
+```powershell
+Install-Module -Name Pester -RequiredVersion 6.2.0 -Repository PSGallery -Scope CurrentUser -ErrorAction Stop
+```
+
+If installation succeeds, continue to **Verify the installation**. Do not retry a successful installation because of a warning.
+
+**Recover from the Windows publisher change**
+
+Use this procedure only if installation fails because the publisher changed from Microsoft to the [Pester community](https://pester.dev/docs/introduction/installation#windows). Stop for all other errors, including missing or invalid signatures.
+
+1. Run `Get-Module -ListAvailable -Name Pester | Select-Object -Property Version, ModuleBase`. Require exactly one module, version 3.4.0, at `$env:ProgramFiles\WindowsPowerShell\Modules\Pester\3.4.0`.
+2. Check the built-in manifest. Require a valid signature and a signer whose organization is Microsoft Corporation.
+
+   ```powershell
+   $strInboxManifest = Join-Path -Path $env:ProgramFiles -ChildPath 'WindowsPowerShell\Modules\Pester\3.4.0\Pester.psd1'
+   $objSignature = Get-AuthenticodeSignature -LiteralPath $strInboxManifest
+   $objSignature.Status
+   $objSignature.SignerCertificate.Subject
+   ```
+
+3. Confirm the official Gallery address again. Stop if any check fails or the signer is unclear.
+4. Only for this verified transition, repeat the same Pester installation command with `-Force -SkipPublisherCheck`. Keep the built-in version.
+
+**Verify the installation**
+
+
+Check the installed module before you import it.
+
+```powershell
+Get-InstalledModule -Name Pester -RequiredVersion 6.2.0 -ErrorAction Stop |
+    Format-List -Property Version, Repository, RepositorySourceLocation, InstalledLocation
+```
+
+Require PSGallery, the official address above and the current user's `Documents\PowerShell\Modules\Pester\6.2.0` directory. Use the actual Documents folder if Windows redirects it. Start a fresh PowerShell session if another Pester version is already loaded.
+
+```powershell
+$strDocuments = [Environment]::GetFolderPath('MyDocuments')
+$strManifest = Join-Path -Path $strDocuments -ChildPath 'PowerShell\Modules\Pester\6.2.0\Pester.psd1'
+$hashManifest = Import-PowerShellDataFile -LiteralPath $strManifest -ErrorAction Stop
+if ([version]$hashManifest.ModuleVersion -ne [version]'6.2.0' -or $hashManifest.PrivateData.PSData['Prerelease']) {
+    throw 'Expected the stable Pester 6.2.0 release.'
+}
+Import-Module -Name $strManifest -ErrorAction Stop
+Get-Module -Name Pester | Format-List -Property Version, ModuleBase
+Install-Module -Name PSScriptAnalyzer -Repository PSGallery -Scope CurrentUser -ErrorAction Stop
+```
+
+Verify that exactly one Pester module loaded from the checked directory at version 6.2.0. Stop on any discrepancy. See [Running Pester Tests](../../.github/instructions/powershell.instructions.md#running-pester-tests) for additional checks. Install the Python tools after cloning so the runner version comes from the checkout.
 
 ## Step 4 - Clone The Repository
 
@@ -114,6 +160,8 @@ python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 
 pre-commit --version
 pre-commit install
 ```
+
+Keep the `check-jsonschema` version consistent with [the contributor instructions](../../CONTRIBUTING.md) when updating validation tools.
 
 Expect Python 3.14, a local `node_modules` directory and the pre-commit version in [requirements-pre-commit.txt](../../requirements-pre-commit.txt). Stop if any command fails. Keep the environment active for validation. Do not commit `node_modules`.
 

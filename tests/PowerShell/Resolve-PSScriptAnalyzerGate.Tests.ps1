@@ -289,6 +289,10 @@ Describe "Resolve-PSScriptAnalyzerGate" {
             # Assert
             $objResult.ShouldFail | Should -BeFalse
             $objResult.Summary.BlockingCount | Should -Be 0
+            $objResult.RecommendedMode | Should -Be 'strict'
+            $objResult.Summary.RecommendedMode | Should -Be 'strict'
+            $objResult.SummaryLines | Should -Contain 'Recommended gate mode from full scan: strict.'
+            $objResult.IssueReadyMarkdown.Count | Should -Be 0
         }
 
         It "Fails unknown-severity findings" {
@@ -345,6 +349,10 @@ Describe "Resolve-PSScriptAnalyzerGate" {
             $objResult.Summary.DebtCount | Should -Be 1
             $objResult.Findings.Count | Should -Be 1
             $objResult.Findings[0].TrackedDebt | Should -BeTrue
+            $objResult.RecommendedMode | Should -Be 'strict'
+            $objResult.Summary.RecommendedMode | Should -Be 'strict'
+            $objResult.SummaryLines | Should -Contain 'Recommended gate mode from full scan: strict.'
+            $objResult.IssueReadyMarkdown.Count | Should -Be 0
         }
 
         It "Fails unknown-severity findings" {

@@ -8,6 +8,7 @@
     "lint:md:nested": "node .github/scripts/lint-nested-markdown.js",
     "lint:md:links": "node .github/scripts/lint-markdown-links.js",
     "validate": "pwsh -NoProfile -File tools/Invoke-Validation.ps1",
+    "test:md:links": "node --test .github/scripts/lint-markdown-links.test.js",
     "test:md:nested": "node --test .github/scripts/lint-nested-markdown.test.js",
     "test:toolchain-eol": "node --test tests/toolchain-eol/check-toolchain-eol.test.js"
   },

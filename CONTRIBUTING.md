@@ -34,6 +34,8 @@ python -m pip install PyYAML==6.0.5 jsonschema==4.26.0 check-jsonschema==0.40.0 
 pre-commit install
 ```
 
+When updating `check-jsonschema`, align the installation commands here and in the [Windows quickstart](docs/runbooks/windows-11-quickstart.md) with the [hook revisions](.pre-commit-config.yaml) and the data workflow.
+
 Dependabot checks pip dependencies at the repository root each week. Keep `requirements-pre-commit.txt` limited to the pinned runner. Review any new Python dependency source separately.
 
 ## Validation
@@ -45,10 +47,16 @@ npm run validate
 npm run lint:md
 npm run lint:md:nested
 npm run lint:md:links
+npm run test:md:links
 npm run test:md:nested
 npm run test:toolchain-eol
 pre-commit run --all-files
+python -m pytest tests/test_schema_examples.py tests/test_copilot_setup.py
 ```
+
+The data workflow runs both Python files separately and fails on empty or skipped results. Run `python -m pytest` for the broader downstream suite. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers.
+
+**PowerShell analysis scope.** The [local analyzer](src/tools/Invoke-PSScriptAnalyzer.ps1) in `npm run validate` checks `.ps1` and `.psm1` files under `.github/scripts`, `src`, `planes`, `tests` and `tools`. When [PowerShell CI](.github/workflows/powershell-ci.yml) runs, its [candidate helper](src/tools/Resolve-PSScriptAnalyzerCandidate.ps1) scans the repository, including hidden directories and `.psd1` files. It excludes Git metadata, `node_modules` and the analyzer settings file. The workflow reports unsafe paths as errors. Its push and pull request path filters can miss changes such as a new root script. Use the manual workflow for changes outside those filters. A local pass alone does not confirm the broader scan.
 
 Run PowerShell tests with:
 

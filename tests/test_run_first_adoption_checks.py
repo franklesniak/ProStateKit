@@ -358,7 +358,7 @@ def _write_pytest_profile_root(tmp_path: Path) -> Path:
     """Create a temporary pytest root with the committed pytest configuration."""
     pytest_root = tmp_path / "pytest-root"
     pytest_root.mkdir()
-    shutil.copyfile(REPO_ROOT / "pyproject.toml", pytest_root / "pyproject.toml")
+    shutil.copyfile(REPO_ROOT / "pytest.ini", pytest_root / "pytest.ini")
     return pytest_root
 
 
