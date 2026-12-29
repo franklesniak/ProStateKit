@@ -71,7 +71,7 @@ Invoke-Pester -Path tests/ -Output Detailed
 pwsh -File src/tools/Invoke-SchemaLint.ps1
 ```
 
-For changes to Markdown tooling, run `npm run lint:md:links`, `npm run lint:md:nested`, `npm run test:md:nested` and `npm run test:toolchain-eol`. See [contributor setup](CONTRIBUTING.md#development-setup) and the [schema checks](schemas/README.md#validation) for prerequisites and targeted checks.
+If the project retains Markdown tooling, test changes to it with `npm run lint:md:links`, `npm run test:md:links`, `npm run lint:md:nested`, `npm run test:md:nested` and `npm run test:toolchain-eol`. See [contributor setup](CONTRIBUTING.md#development-setup) for prerequisites. If you retain schema support, see the validation section in `schemas/README.md`.
 
 ## Releases
 

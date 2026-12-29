@@ -5,10 +5,10 @@ The authoritative check for the documented fixture is the
 ``check-jsonschema --builtin-schema vendor.dependabot`` at the ``rev`` pinned
 in ``.pre-commit-config.yaml`` (the same ``rev`` as the default
 ``validate-dependabot-config`` hook for the live ``.github/dependabot.yml``).
-This module re-validates the fixture under pytest with the ``check-jsonschema``
-dev dependency declared in ``pyproject.toml``, so the documented guidance is
-also exercised by the Python test suite. The pip pin and the pre-commit ``rev``
-are updated by separate Dependabot ecosystems and are not required to match.
+This test uses the locally installed ``check-jsonschema`` command or Python
+module when available. In this project, Pester checks that the hook revisions
+match the installation pins in CONTRIBUTING.md, the Windows quickstart and
+Data CI.
 """
 
 from __future__ import annotations

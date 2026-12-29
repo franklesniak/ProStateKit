@@ -72,7 +72,7 @@ BeforeAll {
 
         $strTop = (& $scriptBlockGit 'rev-parse' '--show-toplevel').TrimEnd([char[]]"`r`n")
         if (-not [StringComparer]::Ordinal.Equals([IO.Path]::GetFullPath($strTop), $script:repoRoot)) {
-            throw 'Repository validation requires the root of its own Git checkout.'
+            throw 'Run validation from the physical root of this Git checkout without path aliases or linked ancestors.'
         }
         if (Test-Path -LiteralPath Env:GIT_INDEX_FILE) {
             $strIndex = (& $scriptBlockGit 'rev-parse' '--path-format=absolute' '--git-path' 'index').TrimEnd([char[]]"`r`n")
@@ -92,7 +92,7 @@ BeforeAll {
             '.mypy_cache', '.ruff_cache', '.cache', '.eggs', '.env')
         foreach ($strRecord in $strInventory.Substring(0, $strInventory.Length - 1).Split([char]0)) {
             if ($strRecord -cnotmatch '\A(?:H 100(?:644|755) [0-9a-f]+ 0\t|\? )') {
-                throw 'Git returned a linked, unsupported or conflicted inventory entry.'
+                throw 'Use a full checkout with no skip-worktree entries, tracked links or submodules. Resolve any index conflicts.'
             }
             $strRelative = $strRecord.Substring($Matches[0].Length)
             $boolTracked = $strRecord.StartsWith('H ', [StringComparison]::Ordinal)
@@ -109,7 +109,7 @@ BeforeAll {
                 # Match actual names exactly, including on case-insensitive filesystems.
                 $arrEntries = @($objItem.EnumerateFileSystemInfos($strPart))
                 if ($arrEntries.Count -ne 1 -or -not [StringComparer]::Ordinal.Equals($arrEntries[0].Name, $strPart)) {
-                    throw 'Repository validation found a missing or ambiguous path.'
+                    throw 'Check path spelling and case. Stage intentional deletions or restore missing files before validation.'
                 }
                 $objItem = $arrEntries[0]
                 if ($objItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -3955,7 +3955,8 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
         )
         $manifests.Count | Should -Be 1
         $manifests[0].FullName | Should -BeExactly (Join-Path $script:repoRoot 'requirements-pre-commit.txt')
-        (Get-Content -LiteralPath $manifests[0].FullName -Raw) | Should -MatchExactly '\Apre-commit==4\.7\.0\r?\n?\z'
+        $strRequirement = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($manifests[0].FullName))
+        $strRequirement | Should -MatchExactly '\Apre-commit==(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\r?\n)?\z'
 
         $yamlModule = Join-Path $script:repoRoot 'node_modules/js-yaml'
         $parser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'

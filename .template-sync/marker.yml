@@ -113,6 +113,11 @@ template_sync:
     - path: tools/
       reason: Public validation and packaging commands.
   local_overrides:
+    - path: tests/test_dependabot_schema.py
+      default_decision: MERGE
+      reason: >-
+        tailored. Document the local validator source and version alignment policy
+        without changing the Dependabot fixture test.
     - path: tests/test_validate_instruction_contracts.py
       default_decision: MERGE
       reason: >-

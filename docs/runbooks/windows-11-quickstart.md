@@ -104,7 +104,6 @@ Use this procedure only if installation fails because the publisher changed from
 
 **Verify the installation**
 
-
 Check the installed module before you import it.
 
 ```powershell
