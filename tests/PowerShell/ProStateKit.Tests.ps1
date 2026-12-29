@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261229.2
+# Version: 1.0.20261229.3
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -2312,10 +2312,8 @@ console.log(JSON.stringify({ errors, credentialErrors }));
             'workflow_dispatch:',
             'node-version: "24"',
             'npm ci --ignore-scripts',
-            'python -m pip install pre-commit',
-            'Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser',
             'Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser',
-            'npm run validate -- -SkipPreCommit',
+            './tools/Invoke-Validation.ps1 -SkipPreCommit',
             'pre-commit run --all-files'
         )
 
@@ -2494,7 +2492,7 @@ jobs:
             'tests/**',
             'node-version: "24"',
             'npm ci --ignore-scripts',
-            'Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser',
+            'tools/Install-CiPester.ps1',
             './src/tools/Invoke-SchemaLint.ps1',
             'Invoke-Pester -Path tests/PowerShell -Output Detailed -PassThru',
             'if ($result.FailedCount -gt 0)',
@@ -2504,6 +2502,40 @@ jobs:
         foreach ($requiredTerm in $requiredTerms) {
             $workflow | Should -Match ([regex]::Escape($requiredTerm))
         }
+    }
+
+    It -Name 'Validate installs and checks the same Python and pre-commit runner as Pre-commit CI' -Test {
+        $strProjectPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/validate.yml'
+        $strSharedPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/precommit-ci.yml'
+        $arrProjectSteps = (Read-ProStateKitGuardrailYaml -LiteralPath $strProjectPath).jobs.validate.steps
+        $arrSharedSteps = (Read-ProStateKitGuardrailYaml -LiteralPath $strSharedPath).jobs.'pre-commit'.steps
+        $objProjectSetup = $arrProjectSteps | Where-Object -Property name -CEQ 'Setup Python'
+        $objSharedSetup = $arrSharedSteps | Where-Object -Property name -CEQ 'Setup Python'
+        $objProjectSetup.with.'python-version' | Should -BeExactly $objSharedSetup.with.'python-version'
+        $objProjectSetup.with.cache | Should -BeExactly 'pip'
+        $objProjectSetup.with.'cache-dependency-path' | Should -BeExactly 'requirements-pre-commit.txt'
+
+        $objProjectInstall = $arrProjectSteps | Where-Object -Property name -CEQ 'Install pre-commit'
+        $objSharedInstall = $arrSharedSteps | Where-Object -Property name -CEQ 'Install pre-commit'
+        $objProjectInstall.shell | Should -BeExactly 'python'
+        $objProjectInstall.run | Should -BeExactly $objSharedInstall.run
+    }
+
+    It -Name '<Workflow> loads the shared Pester pin before running validation' -ForEach @(
+        @{ Workflow = 'validate.yml'; Job = 'validate'; Step = 'Run repository validation'; NextCommand = './tools/Invoke-Validation.ps1 -SkipPreCommit' }
+        @{ Workflow = 'fixture-compat.yml'; Job = 'fixtures'; Step = 'Validate schemas and fixtures'; NextCommand = './src/tools/Invoke-SchemaLint.ps1' }
+    ) -Test {
+        $strProjectPath = Join-Path -Path $script:repoRoot -ChildPath ".github/workflows/$Workflow"
+        $strSharedPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/powershell-ci.yml'
+        $objProject = (Read-ProStateKitGuardrailYaml -LiteralPath $strProjectPath).jobs.$Job
+        $objShared = (Read-ProStateKitGuardrailYaml -LiteralPath $strSharedPath).jobs.test
+        $objProject.env.PESTER_VERSION | Should -BeExactly $objShared.env.PESTER_VERSION
+        $objRun = $objProject.steps | Where-Object -Property name -CEQ $Step
+        $objRun.shell | Should -BeExactly 'pwsh'
+        @($objRun.run -split '\r?\n')[0..1] | Should -Be @(
+            './tools/Install-CiPester.ps1 -RequiredVersion $env:PESTER_VERSION',
+            $NextCommand
+        )
     }
 
     It -Name 'PowerShell CI keeps analyzer and cross-platform Pester gates' -Test {
