@@ -1,0 +1,380 @@
+template_sync:
+  source_repo: https://github.com/franklesniak/copilot-repo-template.git
+  included_modules:
+    - agent-claude
+    - agent-codex
+    - agent-copilot
+    - agent-gemini
+    - agent-instructions
+    - baseline
+    - github-actions
+    - github-platform
+    - github-templates
+    - json
+    - markdown
+    - powershell
+    - schema
+    - template-sync-support
+    - yaml
+  host_provider: github
+  issue_label_policy: existing
+  discussions_policy: enabled
+  local_path_ownership:
+    - path: .markdownlint-cli2.jsonc
+      reason: Apply repository privacy and cache exclusions to Markdown lint.
+    - path: .github/scripts/Save-DscRuntimeCandidate.ps1
+      reason: Maintainer-only runtime inspection helper.
+    - path: .github/scripts/lint-markdown-links.js
+      reason: Offline project link and heading checks with repository path confinement.
+    - path: .github/scripts/lint-markdown-links.test.js
+      reason: Regression tests for local Markdown targets, fragments and path confinement.
+    - path: .github/workflows/build-bundle.yml
+      reason: Project workflow. Owner approved only the Node.js 24 selector change for this sync.
+    - path: .github/workflows/fixture-compat.yml
+      reason: Project workflow. Owner approved only the Node.js 24 selector change for this sync.
+    - path: .github/workflows/release.yml
+      reason: Project workflow governed by the ProStateKit specification.
+    - path: .github/workflows/validate.yml
+      reason: Project workflow. Owner approved only the Node.js 24 selector change for this sync.
+    - path: DSCv3-14-deck-spec.md
+      reason: Session planning and readiness.
+    - path: DSCv3-14a-next-steps.md
+      reason: Session planning and readiness.
+    - path: _TODO-repo-init.md
+      reason: Repository initialization decisions.
+    - path: _TODO.md
+      reason: Release and setup tasks.
+    - path: assets/
+      reason: Demonstration assets.
+    - path: bundle.manifest.template.json
+      reason: Endpoint bundle contract.
+    - path: configs/
+      reason: Authored and generated DSC baselines.
+    - path: docs/
+      reason: Project documentation, specification and runbooks.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: evidence/
+      reason: Synthetic compliance examples.
+    - path: planes/
+      reason: Intune, ConfigMgr and local entry points.
+    - path: prompts/
+      reason: Project implementation prompts.
+    - path: resources/
+      reason: DSC resource guidance.
+    - path: runtime/
+      reason: Pinned DSC runtime guidance.
+    - path: schemas/bundle-manifest.schema.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/bundle-manifest.invalid.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/bundle-manifest.invalid.md
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/bundle-manifest.valid.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/release-readiness.invalid.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/release-readiness.invalid.md
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/release-readiness.valid.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/wrapper-result.invalid.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/wrapper-result.invalid.md
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/examples/wrapper-result.valid.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/release-readiness.schema.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: schemas/wrapper-result.schema.json
+      reason: Project schema or example for endpoint evidence and release validation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: src/
+      reason: Endpoint runner, modules and package implementation.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: tests/PowerShell/ProStateKit.Tests.ps1
+      reason: Runner and repository regression suite.
+      overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: tests/fixtures/
+      reason: DSC result fixtures.
+    - path: tools/
+      reason: Public validation and packaging commands.
+  local_overrides:
+    - path: LICENSE
+      default_decision: SKIP
+      reason: minimal-preservation. Keep both ProStateKit authors and the MIT license.
+    - path: .github/CODEOWNERS
+      default_decision: SKIP
+      reason: minimal-preservation. Keep both maintainers on every owned path.
+    - path: .vscode/settings.json
+      default_decision: SKIP
+      reason: minimal-preservation. Keep the ProStateKit window title and workspace settings.
+    - path: README.md
+      default_decision: MERGE
+      reason: tailored. Keep project validation instructions, Node.js 24 development and endpoint release limits.
+    - path: package.json
+      default_decision: MERGE
+      reason: tailored. Keep project identity, Node.js 24 tooling, js-yaml, validate and local link checks.
+    - path: package-lock.json
+      default_decision: MERGE
+      reason: tailored. Lock development and heading tools. Keep endpoint js-yaml 4.1.1 and argparse 2.0.1.
+    - path: schemas/README.md
+      default_decision: MERGE
+      reason: tailored. Keep product schemas and flat good and bad fixtures alongside nested examples.
+    - path: .pre-commit-config.yaml
+      default_decision: MERGE
+      reason: tailored. Keep schema and evidence validation, Markdown and local link checks.
+    - path: .gitignore
+      default_decision: MERGE
+      reason: tailored. Keep project runtime and build output exclusions alongside private caches.
+    - path: .gitattributes
+      default_decision: MERGE
+      reason: tailored. Keep project fixture bytes and binary overrides while applying LF to source formats.
+    - path: .github/workflows/powershell-ci.yml
+      default_decision: MERGE
+      reason: tailored. Keep project paths, dispatch, analyzer, parser setup and all three test platforms.
+    - path: .github/pull_request_template.md
+      default_decision: MERGE
+      reason: tailored. Keep product checks alongside data, schema and workflow validation.
+    - path: SECURITY.md
+      default_decision: MERGE
+      reason: tailored. Owner approved GitHub private reporting. Keep project security guidance.
+    - path: CODE_OF_CONDUCT.md
+      default_decision: MERGE
+      reason: tailored. Owner selected the maintainers’ GitHub profile contact information for reports.
+    - path: .github/ISSUE_TEMPLATE/config.yml
+      default_decision: MERGE
+      reason: tailored. Owner approved the private reporting link. Keep the verified Discussions link.
+    - path: .claude/settings.json
+      default_decision: SKIP
+      reason: minimal-preservation. Do not register automatic remote-session installations.
+    - path: .claude/hooks/session-start.sh
+      default_decision: SKIP
+      reason: minimal-preservation. Keep dependency installation under maintainer control.
+    - path: COPILOT_CHAT_PROMPTS.md
+      default_decision: SKIP
+      reason: minimal-preservation. Preserve removal of the first-adoption guide. Use the upstream guide for reference.
+    - path: .github/scripts/lint-nested-markdown.js
+      default_decision: MERGE
+      reason: tailored. Exclude local pre-commit, npm and pip caches from nested Markdown scans.
+    - path: .github/scripts/lint-nested-markdown.test.js
+      default_decision: MERGE
+      reason: tailored. Verify that the nested Markdown scan skips all three local cache directories.
+    - path: .remarkignore
+      default_decision: SKIP
+      reason: tailored. Use the project offline checker and its repository file inventory.
+    - path: .remarkrc.mjs
+      default_decision: SKIP
+      reason: tailored. Keep the local checker with repository path confinement and heading checks.
+    - path: .github/workflows/data-ci.yml
+      default_decision: MERGE
+      reason: tailored. Validate the project schemas, sample evidence and retained sync formats.
+    - path: .yamllint.yml
+      default_decision: MERGE
+      reason: tailored. Require LF for YAML on every platform while preserving project checks.
+    - path: CONTRIBUTING.md
+      default_decision: MERGE
+      reason: tailored. Keep product validation and evidence rules with the updated tool prerequisites.
+    - path: tests/_pytest_compat.py
+      default_decision: MERGE
+      reason: minimal-preservation. Retain the shared pytest import helper for repository validation only.
+    - path: tests/__init__.py
+      default_decision: MERGE
+      reason: tailored. Keep local test imports independent of installed packages.
+    - path: .github/workflows/copilot-setup-steps.yml
+      default_decision: MERGE
+      reason: tailored. Verify the PowerShell Gallery and Pester 6.2.0 module identity during setup.
+    - path: docs/copilot-setup.md
+      default_decision: MERGE
+      reason: tailored. Document the verified project setup and the Pester 6.2.0 requirement.
+    - path: tests/test_copilot_setup.py
+      default_decision: MERGE
+      reason: tailored. Check project setup separately from upstream template tests.
+    - path: .github/ISSUE_TEMPLATE/bug_report.yml
+      default_decision: MERGE
+      reason: tailored. Keep project fields, evidence warnings and private reporting links.
+    - path: .github/ISSUE_TEMPLATE/documentation_issue.yml
+      default_decision: MERGE
+      reason: tailored. Keep project fields, triage labels and privacy notice.
+    - path: .github/ISSUE_TEMPLATE/feature_request.yml
+      default_decision: MERGE
+      reason: tailored. Keep project fields, triage labels and privacy notice.
+  protected_file_decisions:
+    - path: .github/copilot-instructions.md
+      decision: MERGE
+      adoption_mode: tailored
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC replied “Yes” for the rule,
+        conditional on independent hostile review and approval. Both completed.
+        The owner approved the rest of the constitution in the same task on 2026-12-29 UTC
+        with “Yes, these are all approved” after independent review.
+      tailored_authorization_basis: >-
+        The owner selected tailored mode for the project adaptations in this file on 2026-12-29 UTC
+        through the same explicit approval of the reviewed constitution.
+      authorized_scope: >-
+        Insert the protected-file rule after Source of Truth, omitting only the standalone enforcement
+        block. Preserve specification priority. Approved section SHA-256
+        04f478f7ae431a6fb6078598770bf6db70e2b878bcd830c30eb57bca89072708.
+        Reset to selected upstream guidance with the approved protection rule, project specification
+        priority, project validation and fixtures, and clarification of optional agents.
+        Source blob d0bef399181ecbed1b8d89178a1e97ed6538c672.
+    - path: .github/decision-making-process.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC approved the reviewed
+        decision process with “Yes, these are all approved” after independent review.
+      authorized_scope: >-
+        Create the shared P01–P09 process from the pinned source with only the update date changed.
+        Source blob b70f0bbaca2950dc65d1aae591ae15918a4e4a65.
+    - path: .github/instructions/docs.instructions.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC approved the reviewed
+        documentation guide with “Yes, these are all approved” after independent review.
+      authorized_scope: >-
+        Adopt the pinned documentation guide with only date and version adjustments.
+        Source blob 9224439e2076b015e82b94ce25f02660ab0f07a0.
+    - path: .github/decision-making-stakeholders.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC replied “Yes, this is approved”
+        for the roster, conditional on independent hostile review and clearance. Both completed.
+      authorized_scope: >-
+        Adopt the default S01–S17 stakeholder list from template blob
+        a81a91166ad303e873901804fc19e67fdcabfef7 with only the final UTC metadata date adjusted.
+    - path: .template-sync/instruction-contracts.yml
+      decision: TAKE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC replied “Yes, this is approved”
+        for the catalog, conditional on independent hostile review and clearance. Both completed.
+      authorized_scope: >-
+        Create the complete instruction catalog from template blob
+        757c1d2637eab4550de579a7c8e28a15d6ed005d byte for byte. Keep all conditional obligations
+        and waiver semantics.
+    - path: AGENTS.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC replied “Yes, these are approved”
+        for AGENTS.md, conditional on independent hostile approval of the plan and specific text.
+        Both reviews cleared.
+      authorized_scope: >-
+        Adopt the Codex entry point with selected module references, full GitHub protocol and required
+        removal of the excluded Azure review section. Source blob
+        def1edf429afebad94738b578945ee4782552314.
+    - path: CLAUDE.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC replied “Yes, these are approved”
+        for CLAUDE.md, conditional on independent hostile approval of the plan and specific text.
+        Both reviews cleared.
+      authorized_scope: >-
+        Adopt the Claude entry point with selected module references, full GitHub protocol and required
+        removal of the excluded Azure review section. Source blob
+        abcab59afad6605316a8027a21e77d90e0b2bcc8.
+    - path: GEMINI.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC replied “Yes, these are approved”
+        for GEMINI.md, conditional on independent hostile approval of the plan and specific text.
+        Both reviews cleared.
+      authorized_scope: >-
+        Adopt the Gemini entry point with selected module references and required removal of the
+        excluded Azure review section. Source blob 74edf2f093cc83a6a5b775aa53494e3163dfb7f1.
+    - path: .github/instructions/gitattributes.instructions.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC stated
+        “These are routine template sync decisions and they should be automatically approved”
+        for this guide, conditional on independent hostile review of the plan, decision process
+        and exact wording. All three reviews cleared.
+      authorized_scope: >-
+        Adopt the pinned Git attributes guide with only date and version adjustments. Source blob
+        e899c01ba9416cedcba905736717eeb6276a20d4.
+    - path: .github/instructions/javascript.instructions.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC stated
+        “These are routine template sync decisions and they should be automatically approved”
+        for this guide, conditional on independent hostile review of the plan, decision process
+        and exact wording. All three reviews cleared.
+      authorized_scope: >-
+        Create the pinned JavaScript guide for repository check scripts and tests with only date and
+        version adjustments. Source blob 78c722cc75b524250307c0fc29807f0081865515.
+    - path: .github/instructions/json.instructions.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC stated
+        “These are routine template sync decisions and they should be automatically approved”
+        for this guide, conditional on independent hostile review of the plan, decision process
+        and exact wording. All three reviews cleared.
+      authorized_scope: >-
+        Adopt the pinned JSON guide with only date and version adjustments. Source blob
+        9161f036da54b9cfeb7a1921137c2ca8fbf05b21.
+    - path: .github/instructions/powershell.instructions.md
+      decision: TAKE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC authorized
+        “automatically approve routine template-sync decisions as long as they went through my
+        decision-making process and do not meet the criteria for escalation as per that process
+        (if viewed standalone).” This scope qualified without escalation. Independent hostile
+        reviews of the plan, decision process and specific wording cleared.
+      authorized_scope: >-
+        Import unchanged PowerShell guide blob c608f7036ad031b93434b41716f8f49eae062bb5 with original
+        metadata.
+    - path: .github/instructions/yaml.instructions.md
+      decision: MERGE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC authorized
+        “automatically approve routine template-sync decisions as long as they went through my
+        decision-making process and do not meet the criteria for escalation as per that process
+        (if viewed standalone).” This scope qualified without escalation. Independent hostile
+        reviews of the plan, decision process and specific wording cleared.
+      authorized_scope: >-
+        Adopt the pinned YAML guide with only date and version adjustments. Source blob
+        e40cf6284cc76856a0b540951cdc5a82e99cd572.
+    - path: schemas/instruction-contracts.schema.json
+      decision: TAKE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC authorized
+        “automatically approve routine template-sync decisions as long as they went through my
+        decision-making process and do not meet the criteria for escalation as per that process
+        (if viewed standalone).” This scope qualified without escalation. Independent hostile
+        reviews of the plan, decision process and specific wording cleared.
+      authorized_scope: >-
+        Create the complete schema byte for byte from template blob
+        82b8d3e00cb400029bd2596efea680bca19c1acd.
+    - path: schemas/instruction-profile.schema.json
+      decision: TAKE
+      adoption_mode: minimal-preservation
+      authorization_basis: >-
+        Repository owner in the template update task on 2026-12-29 UTC authorized
+        “automatically approve routine template-sync decisions as long as they went through my
+        decision-making process and do not meet the criteria for escalation as per that process
+        (if viewed standalone).” This scope qualified without escalation. Independent hostile
+        reviews of the plan, decision process and specific wording cleared.
+      authorized_scope: >-
+        Create the complete schema byte for byte from template blob
+        519cdb1765e6eb6c7784e6a4001cbe9759e4e147.
