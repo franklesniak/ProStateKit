@@ -2195,7 +2195,6 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'actions/setup-node@v6',
             'node-version: "24"',
             'npm ci --ignore-scripts',
-            'actions/setup-python@v6',
             'python -m pip install pre-commit',
             'Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser',
             'Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser',
@@ -2206,6 +2205,25 @@ Describe -Name 'Workflow guardrails' -Fixture {
         foreach ($requiredTerm in $requiredTerms) {
             $workflow | Should -Match ([regex]::Escape($requiredTerm))
         }
+
+        $setupPythonReferencePattern = '(?m)^[ \t]*uses:[ \t]*actions/setup-python@[0-9a-f]{40}[ \t]+# v\d+\.\d+\.\d+[ \t]*$'
+        $workflow | Should -Match $setupPythonReferencePattern
+
+        $invalidSetupPythonReferences = @(
+            'uses: actions/setup-python@v7 # v7.1.0',
+            'uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
+        )
+        foreach ($invalidSetupPythonReference in $invalidSetupPythonReferences) {
+            $invalidSetupPythonReference | Should -Not -Match $setupPythonReferencePattern
+        }
+
+        $workflowWithoutSetupPython = [regex]::Replace(
+            $workflow,
+            '(?m)^[ \t]*uses:[ \t]*actions/setup-python@[^\r\n]*\r?\n',
+            '',
+            1
+        )
+        $workflowWithoutSetupPython | Should -Not -Match $setupPythonReferencePattern
     }
 
     It -Name 'Bundle workflow covers bundle-affecting paths and fails closed without runtime' -Test {
