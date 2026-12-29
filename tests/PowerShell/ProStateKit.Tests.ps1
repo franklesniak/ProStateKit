@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261229.0
+# Version: 1.0.20261229.1
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -38,6 +38,46 @@ BeforeAll {
     $script:testsRoot = Split-Path -Path $script:testRoot -Parent
     $script:repoRoot = Split-Path -Path $script:testsRoot -Parent
     $script:fakeRuntimeBinaryPath = $null
+
+    function Read-ProStateKitGuardrailYaml {
+        # .SYNOPSIS
+        # Reads a YAML file with the repository's YAML parser.
+        #
+        # .DESCRIPTION
+        # Passes the file path as a native argument and returns the parsed
+        # object. A failed native invocation terminates the guardrail test.
+        #
+        # .PARAMETER LiteralPath
+        # The path of the YAML file to parse.
+        #
+        # .EXAMPLE
+        # Read-ProStateKitGuardrailYaml -LiteralPath './.pre-commit-config.yaml'
+        #
+        # .INPUTS
+        # None. This function does not accept pipeline input.
+        #
+        # .OUTPUTS
+        # System.Object. The parsed YAML document.
+        #
+        # .NOTES
+        # PRIVATE/INTERNAL HELPER - This function is not part of the public
+        # API surface. Positional parameters are not supported.
+        #
+        # Version: 1.0.20261229.0
+        [CmdletBinding(PositionalBinding = $false)]
+        [OutputType([object])]
+        param(
+            [Parameter(Mandatory)]
+            [string]$LiteralPath
+        )
+
+        $strReader = Join-Path -Path $script:testRoot -ChildPath 'read-guardrail-yaml.cjs'
+        $arrOutput = & node $strReader $LiteralPath 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "Guardrail YAML reader exited with code ${LASTEXITCODE}: $($arrOutput -join [Environment]::NewLine)"
+        }
+        ConvertFrom-Json -InputObject ($arrOutput -join [Environment]::NewLine)
+    }
 
     function Get-ProStateKitValidationFile {
         # .SYNOPSIS
@@ -2180,6 +2220,31 @@ Describe -Name 'Documentation path consistency' -Fixture {
     }
 }
 
+Describe -Name 'Guardrail YAML reader' -Fixture {
+    It -Name 'Parses UTF-8 YAML at a path containing spaces' -Test {
+        $strPath = Join-Path -Path $TestDrive -ChildPath 'guardrail fixture.yaml'
+        $strLabel = 'caf' + [char]0x00E9
+        Set-Content -LiteralPath $strPath -Value "label: $strLabel" -Encoding utf8
+
+        $objDocument = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
+        $objDocument.label | Should -BeExactly $strLabel
+    }
+
+    It -Name 'Reports <Kind> YAML with a native failure' -ForEach @(
+        @{ Kind = 'malformed'; Content = 'items: ['; Diagnostic = 'unexpected end of the stream' }
+        @{ Kind = 'empty'; Content = ''; Diagnostic = 'The YAML document is empty.' }
+        @{ Kind = 'missing'; Content = $null; Diagnostic = 'ENOENT' }
+    ) -Test {
+        $strPath = Join-Path -Path $TestDrive -ChildPath "$Kind fixture.yaml"
+        if ($null -ne $Content) {
+            Set-Content -LiteralPath $strPath -Value $Content -Encoding utf8 -NoNewline
+        }
+
+        { Read-ProStateKitGuardrailYaml -LiteralPath $strPath } |
+            Should -Throw -ExpectedMessage "*exited with code 1:*$strPath*$Diagnostic*"
+    }
+}
+
 Describe -Name 'Workflow guardrails' -Fixture {
     BeforeAll {
         $script:strWorkflowYamlModule = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/yaml'
@@ -2427,11 +2492,7 @@ jobs:
 
     It -Name 'PowerShell CI keeps analyzer and cross-platform Pester gates' -Test {
         $strPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/powershell-ci.yml'
-        $strYaml = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/js-yaml'
-        $strParser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
-        $strJson = Get-Content -LiteralPath $strPath -Raw | & node -e $strParser $strYaml
-        $LASTEXITCODE | Should -Be 0
-        $objWorkflow = $strJson | ConvertFrom-Json
+        $objWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
         $objWorkflow.name | Should -BeExactly 'PowerShell CI'
         $objWorkflow.on.PSObject.Properties.Name | Should -Contain 'workflow_dispatch'
         foreach ($strEvent in @('push', 'pull_request')) {
@@ -2463,9 +2524,7 @@ jobs:
         $objTest.strategy.matrix.os | Should -Be @('ubuntu-latest', 'windows-latest', 'macos-latest')
         $objTest.env.PESTER_TEST_ROOT | Should -BeExactly 'tests/'
         $strPolicyPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflow-security-contract.yml'
-        $strPolicy = Get-Content -LiteralPath $strPolicyPath -Raw | & node -e $strParser $strYaml
-        $LASTEXITCODE | Should -Be 0
-        $objPolicy = ($strPolicy | ConvertFrom-Json).workflows.'.github/workflows/powershell-ci.yml'.jobs.test
+        $objPolicy = (Read-ProStateKitGuardrailYaml -LiteralPath $strPolicyPath).workflows.'.github/workflows/powershell-ci.yml'.jobs.test
         $objTest.env.PESTER_VERSION | Should -Match '^\d+\.\d+\.\d+$'
         $objTest.env.PESTER_VERSION | Should -BeExactly $objPolicy.controls.env.PESTER_VERSION
         $objNode = $objPolicy.steps | Where-Object -Property name -EQ -Value 'Setup Node.js'
@@ -4085,11 +4144,9 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
     }
 
     It -Name 'Schema validation tools agree across hooks, contributor commands and data CI' -Test {
-        $strYaml = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/js-yaml'
-        $strParser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
-        $strHooks = Get-Content -LiteralPath (Join-Path $script:repoRoot '.pre-commit-config.yaml') -Raw | & node -e $strParser $strYaml
-        $LASTEXITCODE | Should -Be 0
-        $arrRepos = @(($strHooks | ConvertFrom-Json).repos | Where-Object -Property repo -CEQ 'https://github.com/python-jsonschema/check-jsonschema')
+        $strHooksPath = Join-Path -Path $script:repoRoot -ChildPath '.pre-commit-config.yaml'
+        $objHooks = Read-ProStateKitGuardrailYaml -LiteralPath $strHooksPath
+        $arrRepos = @($objHooks.repos | Where-Object -Property repo -CEQ 'https://github.com/python-jsonschema/check-jsonschema')
         $arrRepos.Count | Should -Be 5 -Because 'each schema hook group must pin its validator'
         $strVersion = $arrRepos[0].rev
         $strVersion | Should -Match '^\d+\.\d+\.\d+$'
@@ -4097,9 +4154,8 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
             $objRepo.rev | Should -BeExactly $strVersion -Because 'all schema hooks must use the same validator'
         }
 
-        $strData = Get-Content -LiteralPath (Join-Path $script:repoRoot '.github/workflows/data-ci.yml') -Raw | & node -e $strParser $strYaml
-        $LASTEXITCODE | Should -Be 0
-        $arrSteps = ($strData | ConvertFrom-Json).jobs.'data-file-linting'.steps
+        $strDataPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/data-ci.yml'
+        $arrSteps = (Read-ProStateKitGuardrailYaml -LiteralPath $strDataPath).jobs.'data-file-linting'.steps
         $arrRuns = @($arrSteps | Where-Object -FilterScript { $_.PSObject.Properties.Name -ccontains 'run' } | ForEach-Object -MemberName run)
         $hashSources = @{
             'CONTRIBUTING.md' = Get-Content -LiteralPath (Join-Path $script:repoRoot 'CONTRIBUTING.md') -Raw
@@ -4115,14 +4171,10 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
     }
 
     It -Name 'Data CI invokes each project schema hook on the intended files' -Test {
-        $strYaml = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/js-yaml'
-        $strParser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
-        $strHooks = Get-Content -LiteralPath (Join-Path $script:repoRoot '.pre-commit-config.yaml') -Raw | & node -e $strParser $strYaml
-        $LASTEXITCODE | Should -Be 0
-        $arrHooks = ($strHooks | ConvertFrom-Json).repos.hooks
-        $strData = Get-Content -LiteralPath (Join-Path $script:repoRoot '.github/workflows/data-ci.yml') -Raw | & node -e $strParser $strYaml
-        $LASTEXITCODE | Should -Be 0
-        $arrSteps = ($strData | ConvertFrom-Json).jobs.'data-file-linting'.steps
+        $strHooksPath = Join-Path -Path $script:repoRoot -ChildPath '.pre-commit-config.yaml'
+        $arrHooks = (Read-ProStateKitGuardrailYaml -LiteralPath $strHooksPath).repos.hooks
+        $strDataPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/data-ci.yml'
+        $arrSteps = (Read-ProStateKitGuardrailYaml -LiteralPath $strDataPath).jobs.'data-file-linting'.steps
         $arrCandidates = @(
             foreach ($objFile in Get-ProStateKitValidationFile) {
                 if ($objFile.Extension -eq '.json') {
@@ -4171,7 +4223,8 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
 
     It -Name 'Validation keeps the required hooks and a single pinned Python runner' -Test {
         $preCommitConfig = Get-Content -LiteralPath (Join-Path -Path $script:repoRoot -ChildPath '.pre-commit-config.yaml') -Raw
-        $dependabotConfig = Get-Content -LiteralPath (Join-Path -Path $script:repoRoot -ChildPath '.github/dependabot.yml') -Raw
+        $strDependabotPath = Join-Path -Path $script:repoRoot -ChildPath '.github/dependabot.yml'
+        $dependabotConfig = Get-Content -LiteralPath $strDependabotPath -Raw
         $requiredHookText = @(
             'check-jsonschema',
             'check-metaschema',
@@ -4199,11 +4252,7 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
         $strRequirement = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($manifests[0].FullName))
         $strRequirement | Should -MatchExactly '\Apre-commit==(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\r?\n)?\z'
 
-        $yamlModule = Join-Path $script:repoRoot 'node_modules/js-yaml'
-        $parser = 'const yaml = require(process.argv[1]); console.log(JSON.stringify(yaml.load(require("fs").readFileSync(0, "utf8"))));'
-        $parsed = $dependabotConfig | & node -e $parser $yamlModule
-        $LASTEXITCODE | Should -Be 0
-        $updates = ($parsed | ConvertFrom-Json).updates
+        $updates = (Read-ProStateKitGuardrailYaml -LiteralPath $strDependabotPath).updates
         $pip = @($updates | Where-Object -FilterScript { $_.'package-ecosystem' -eq 'pip' })
         $pip.Count | Should -Be 1
         $pip[0].directory | Should -BeExactly '/'
