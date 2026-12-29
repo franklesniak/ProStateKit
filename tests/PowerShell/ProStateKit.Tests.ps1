@@ -2181,6 +2181,36 @@ Describe -Name 'Documentation path consistency' -Fixture {
 }
 
 Describe -Name 'Workflow guardrails' -Fixture {
+    BeforeAll {
+        $script:strCheckoutYamlModule = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/yaml'
+        $script:strCheckoutPinValidator = @'
+const yaml = require(process.argv[1]);
+const source = require('node:fs').readFileSync(0, 'utf8');
+const document = yaml.parseDocument(source);
+if (document.errors.length) throw document.errors[0];
+
+const errors = [];
+let checkoutCount = 0;
+for (const [jobName, job] of Object.entries(document.toJS()?.jobs ?? {})) {
+    for (const [index, step] of (job.steps ?? []).entries()) {
+        const reference = step?.uses;
+        if (typeof reference !== 'string' || !/^actions\/checkout(?:@|$)/i.test(reference)) continue;
+
+        checkoutCount++;
+        const uses = document.getIn(['jobs', jobName, 'steps', index, 'uses'], true);
+        const valueEnd = uses?.range?.[1];
+        const annotation = valueEnd === undefined ? '' : source.slice(valueEnd).split(/\r?\n/, 1)[0];
+        const pin = reference.slice('actions/checkout@'.length);
+        if (!/^[0-9a-f]{40}$/.test(pin) || !/^[ \t]+#[ \t]+v\d+\.\d+\.\d+[ \t]*$/.test(annotation)) {
+            errors.push(`Job '${jobName}', step ${index + 1}: expected a full checkout SHA and release annotation.`);
+        }
+    }
+}
+if (checkoutCount === 0) errors.push('Expected at least one checkout step.');
+console.log(JSON.stringify({ errors }));
+'@
+    }
+
     It -Name 'Validate workflow runs full repository validation and pre-commit gates' -Test {
         $workflowPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/validate.yml'
         $workflow = Get-Content -LiteralPath $workflowPath -Raw
@@ -2191,7 +2221,6 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'push:',
             'pull_request:',
             'workflow_dispatch:',
-            'actions/checkout@v6',
             'actions/setup-node@v6',
             'node-version: "24"',
             'npm ci --ignore-scripts',
@@ -2206,6 +2235,70 @@ Describe -Name 'Workflow guardrails' -Fixture {
         foreach ($requiredTerm in $requiredTerms) {
             $workflow | Should -Match ([regex]::Escape($requiredTerm))
         }
+        $strPinResult = $workflow | & node -e $script:strCheckoutPinValidator $script:strCheckoutYamlModule
+        $LASTEXITCODE | Should -Be 0
+        $arrPinErrors = ($strPinResult | ConvertFrom-Json).errors
+        $arrPinErrors | Should -BeNullOrEmpty -Because ($arrPinErrors -join ', ')
+    }
+
+    It -Name 'Checkout guardrail accepts annotated pins in both step layouts' -Test {
+        $strSha = 'a' * 40
+        $strWorkflow = @'
+jobs:
+  named:
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@PIN # v8.1.2
+  unnamed:
+    steps:
+      - uses: actions/checkout@PIN # v8.1.2
+'@
+        $strWorkflow = $strWorkflow.Replace('PIN', $strSha) -replace '\r?\n', "`r`n"
+
+        $strResult = $strWorkflow | & node -e $script:strCheckoutPinValidator $script:strCheckoutYamlModule
+        $LASTEXITCODE | Should -Be 0
+        ($strResult | ConvertFrom-Json).errors | Should -BeNullOrEmpty
+    }
+
+    It -Name 'Checkout guardrail rejects an invalid pin even when another checkout is pinned' -Test {
+        $strSha = 'a' * 40
+        $strWorkflow = @'
+jobs:
+  valid:
+    steps:
+      - uses: actions/checkout@PIN # v8.1.2
+  invalid:
+    steps:
+      - uses: INVALID
+'@
+        $strWorkflow = $strWorkflow.Replace('PIN', $strSha)
+        foreach ($strInvalidCheckout in @(
+                'actions/checkout@v7'
+                ('actions/checkout@' + ('a' * 39) + ' # v8.1.2')
+                ('actions/checkout@' + $strSha.ToUpperInvariant() + ' # v8.1.2')
+                ('actions/checkout@' + $strSha)
+            )) {
+            $strResult = $strWorkflow.Replace('INVALID', $strInvalidCheckout) |
+                & node -e $script:strCheckoutPinValidator $script:strCheckoutYamlModule
+            $LASTEXITCODE | Should -Be 0
+            ($strResult | ConvertFrom-Json).errors | Should -Be @(
+                "Job 'invalid', step 1: expected a full checkout SHA and release annotation."
+            )
+        }
+    }
+
+    It -Name 'Checkout guardrail ignores checkout text inside a command' -Test {
+        $strWorkflow = @'
+jobs:
+  example:
+    steps:
+      - run: |
+          uses: actions/checkout@PIN # v8.1.2
+'@
+        $strResult = $strWorkflow.Replace('PIN', ('a' * 40)) |
+            & node -e $script:strCheckoutPinValidator $script:strCheckoutYamlModule
+        $LASTEXITCODE | Should -Be 0
+        ($strResult | ConvertFrom-Json).errors | Should -Be @('Expected at least one checkout step.')
     }
 
     It -Name 'Bundle workflow covers bundle-affecting paths and fails closed without runtime' -Test {
