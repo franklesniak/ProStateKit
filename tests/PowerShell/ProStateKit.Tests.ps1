@@ -2181,6 +2181,39 @@ Describe -Name 'Documentation path consistency' -Fixture {
 }
 
 Describe -Name 'Workflow guardrails' -Fixture {
+    BeforeAll {
+        $script:strWorkflowYamlModule = Join-Path -Path $script:repoRoot -ChildPath 'node_modules/yaml'
+        $script:strWorkflowActionPinValidator = @'
+const yaml = require(process.argv[1]);
+const source = require('node:fs').readFileSync(0, 'utf8');
+const action = process.argv[2];
+const document = yaml.parseDocument(source);
+if (document.errors.length) throw document.errors[0];
+
+const errors = [];
+let actionCount = 0;
+for (const [jobName, job] of Object.entries(document.toJS()?.jobs ?? {})) {
+    for (const [index, step] of (job.steps ?? []).entries()) {
+        const reference = step?.uses;
+        if (typeof reference !== 'string') continue;
+        const [name] = reference.split('@', 1);
+        if (name.toLowerCase() !== action) continue;
+
+        actionCount++;
+        const uses = document.getIn(['jobs', jobName, 'steps', index, 'uses'], true);
+        const valueEnd = uses?.range?.[1];
+        const annotation = valueEnd === undefined ? '' : source.slice(valueEnd).split(/\r?\n/, 1)[0];
+        const pin = reference.slice(action.length + 1);
+        if (!/^[0-9a-f]{40}$/.test(pin) || !/^[ \t]+#[ \t]+v\d+\.\d+\.\d+[ \t]*$/.test(annotation)) {
+            errors.push(`Job '${jobName}', step ${index + 1}: expected a full SHA and release annotation for ${action}.`);
+        }
+    }
+}
+if (actionCount === 0) errors.push(`Expected at least one ${action} step.`);
+console.log(JSON.stringify({ errors }));
+'@
+    }
+
     It -Name 'Validate workflow runs full repository validation and pre-commit gates' -Test {
         $workflowPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/validate.yml'
         $workflow = Get-Content -LiteralPath $workflowPath -Raw
@@ -2191,8 +2224,6 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'push:',
             'pull_request:',
             'workflow_dispatch:',
-            'actions/checkout@v6',
-            'actions/setup-node@v6',
             'node-version: "24"',
             'npm ci --ignore-scripts',
             'python -m pip install pre-commit',
@@ -2205,25 +2236,96 @@ Describe -Name 'Workflow guardrails' -Fixture {
         foreach ($requiredTerm in $requiredTerms) {
             $workflow | Should -Match ([regex]::Escape($requiredTerm))
         }
-
-        $setupPythonReferencePattern = '(?m)^[ \t]*uses:[ \t]*actions/setup-python@[0-9a-f]{40}[ \t]+# v\d+\.\d+\.\d+[ \t]*$'
-        $workflow | Should -Match $setupPythonReferencePattern
-
-        $invalidSetupPythonReferences = @(
-            'uses: actions/setup-python@v7 # v7.1.0',
-            'uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
-        )
-        foreach ($invalidSetupPythonReference in $invalidSetupPythonReferences) {
-            $invalidSetupPythonReference | Should -Not -Match $setupPythonReferencePattern
+        foreach ($strActionName in @('actions/checkout', 'actions/setup-python')) {
+            $strPinResult = $workflow |
+                & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $strActionName
+            $LASTEXITCODE | Should -Be 0 -Because $strActionName
+            $arrPinErrors = ($strPinResult | ConvertFrom-Json).errors
+            $arrPinErrors | Should -BeNullOrEmpty -Because ($arrPinErrors -join ', ')
         }
+    }
 
-        $workflowWithoutSetupPython = [regex]::Replace(
-            $workflow,
-            '(?m)^[ \t]*uses:[ \t]*actions/setup-python@[^\r\n]*\r?\n',
-            '',
-            1
-        )
-        $workflowWithoutSetupPython | Should -Not -Match $setupPythonReferencePattern
+    It -Name 'Action pin guardrail accepts annotated <ActionName> pins in both step layouts' -ForEach @(
+        @{ ActionName = 'actions/checkout' }
+        @{ ActionName = 'actions/setup-python' }
+    ) -Test {
+        $strSha = 'a' * 40
+        $strWorkflow = @'
+jobs:
+  named:
+    steps:
+      - name: Checkout repository
+        uses: ACTION@PIN # v8.1.2
+  unnamed:
+    steps:
+      - uses: ACTION@PIN # v8.1.2
+'@
+        $strWorkflow = $strWorkflow.Replace('ACTION', $ActionName).Replace('PIN', $strSha) -replace '\r?\n', "`r`n"
+
+        $strResult = $strWorkflow |
+            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $ActionName
+        $LASTEXITCODE | Should -Be 0
+        ($strResult | ConvertFrom-Json).errors | Should -BeNullOrEmpty
+    }
+
+    It -Name 'Action pin guardrail rejects an invalid <ActionName> pin alongside a valid pin' -ForEach @(
+        @{ ActionName = 'actions/checkout' }
+        @{ ActionName = 'actions/setup-node' }
+        @{ ActionName = 'actions/setup-python' }
+    ) -Test {
+        $strSha = 'a' * 40
+        $strWorkflow = @'
+jobs:
+  valid:
+    steps:
+      - uses: ACTION@PIN # v8.1.2
+  invalid:
+    steps:
+      - uses: ACTION@INVALID
+'@
+        $strWorkflow = $strWorkflow.Replace('ACTION', $ActionName).Replace('PIN', $strSha)
+        foreach ($strInvalidReference in @(
+                'v7'
+                (('a' * 39) + ' # v8.1.2')
+                ($strSha.ToUpperInvariant() + ' # v8.1.2')
+                $strSha
+            )) {
+            $strResult = $strWorkflow.Replace('INVALID', $strInvalidReference) |
+                & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $ActionName
+            $LASTEXITCODE | Should -Be 0
+            ($strResult | ConvertFrom-Json).errors | Should -Be @(
+                "Job 'invalid', step 1: expected a full SHA and release annotation for ${ActionName}."
+            )
+        }
+    }
+
+    It -Name 'Action pin guardrail ignores <ActionName> text inside a command' -ForEach @(
+        @{ ActionName = 'actions/checkout' }
+        @{ ActionName = 'actions/setup-python' }
+    ) -Test {
+        $strWorkflow = @'
+jobs:
+  example:
+    steps:
+      - run: |
+          uses: ACTION@PIN # v8.1.2
+'@
+        $strResult = $strWorkflow.Replace('ACTION', $ActionName).Replace('PIN', ('a' * 40)) |
+            & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule $ActionName
+        $LASTEXITCODE | Should -Be 0
+        ($strResult | ConvertFrom-Json).errors | Should -Be @("Expected at least one $ActionName step.")
+    }
+
+    It -Name 'Project workflows pin every Setup Node.js step by an annotated commit SHA' -Test {
+        foreach ($strWorkflowName in @('validate.yml', 'build-bundle.yml', 'fixture-compat.yml')) {
+            $strWorkflowPath = Join-Path -Path $script:repoRoot -ChildPath ".github/workflows/$strWorkflowName"
+            $strWorkflow = Get-Content -LiteralPath $strWorkflowPath -Raw
+            $strResult = $strWorkflow |
+                & node -e $script:strWorkflowActionPinValidator $script:strWorkflowYamlModule 'actions/setup-node'
+            $LASTEXITCODE | Should -Be 0 -Because $strWorkflowName
+            $arrPinErrors = ($strResult | ConvertFrom-Json).errors
+            $arrPinErrors | Should -BeNullOrEmpty -Because ("$strWorkflowName " + ($arrPinErrors -join ', '))
+        }
     }
 
     It -Name 'Bundle workflow covers bundle-affecting paths and fails closed without runtime' -Test {
@@ -2241,7 +2343,6 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'tools/**',
             'bundle.manifest.template.json',
             'windows-latest',
-            'actions/setup-node@v6',
             'node-version: "24"',
             'npm ci --ignore-scripts',
             'runtime/dsc/dsc.exe',
@@ -2275,7 +2376,6 @@ Describe -Name 'Workflow guardrails' -Fixture {
             'schemas/**',
             'src/**',
             'tests/**',
-            'actions/setup-node@v6',
             'node-version: "24"',
             'npm ci --ignore-scripts',
             'Install-Module -Name Pester -MinimumVersion 5.0 -Force -Scope CurrentUser',
