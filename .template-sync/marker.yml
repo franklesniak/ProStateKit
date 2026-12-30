@@ -110,6 +110,11 @@ template_sync:
     - path: tests/PowerShell/ProStateKit.Tests.ps1
       reason: Runner and repository regression suite.
       overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: tests/PowerShell/read-guardrail-yaml.cjs
+      reason: Parse YAML for ProStateKit Pester guardrails and return JSON independent of console encoding.
+      overlap_exception_reason: >-
+        The broad tests/PowerShell/** mapping covers neighboring template tests
+        and also matches this downstream-only helper.
     - path: tests/fixtures/
       reason: DSC result fixtures.
     - path: tools/
@@ -160,6 +165,8 @@ template_sync:
       reason: >-
         tailored. Verify explicit preview removal, retain both required workflow checks,
         test Azure profile boundaries and use stock reference fixtures for project-owned documents.
+        Construct the synthetic Markdown block markers in the fixture so adoption validation checks
+        the generated documents.
     - path: tests/test_bootstrap_first_adoption.py
       default_decision: MERGE
       reason: tailored. Test both checkbox states separately from upstream onboarding guide parity.
