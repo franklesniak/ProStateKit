@@ -16,7 +16,12 @@ TEXT_PATHS = (
     "src/runner/Runner.ps1",
     "LICENSE",
     "tests/fixtures/expected",
+    "evidence/sample/compliant-detect/summary.txt",
+    "evidence/sample/noncompliant-detect/summary.txt",
     "evidence/sample/parse-failure/dsc.raw.txt",
+    "evidence/sample/parse-failure/summary.txt",
+    "evidence/sample/partial-failure/summary.txt",
+    "evidence/sample/successful-remediate/summary.txt",
     "requirements-pre-commit.txt",
 )
 BINARY_PATHS = (

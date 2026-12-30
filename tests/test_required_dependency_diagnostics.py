@@ -12,6 +12,7 @@ from tests._pytest_compat import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_DIRECTORIES = (".template-sync/scripts", ".github/scripts")
+PYYAML_REQUIREMENT = "PyYAML==6.0.5"
 STARTUP_SCRIPTS = (
     ("validate_instruction_contracts.py", "validate_marker"),
     ("materialize_downstream_adoption.py", "instruction_profile_migration"),
@@ -103,7 +104,7 @@ def test_retained_cli_dependency_diagnostic(
     assert not result.stdout
     if scenario == "missing-yaml":
         assert result.stderr.startswith(diagnostic)
-        assert "PyYAML==6.0.5" in result.stderr
+        assert PYYAML_REQUIREMENT in result.stderr
         assert "pip" in result.stderr and "install" in result.stderr
         assert "Traceback" not in result.stderr
         return
@@ -114,5 +115,7 @@ def test_retained_cli_dependency_diagnostic(
         else f"fixture local import failed: {later_module}"
     )
     assert f"ModuleNotFoundError: {expected}" in result.stderr
+    loading_note = f"{script_name} could not load required {PYYAML_REQUIREMENT} (import yaml)."
+    assert (loading_note in result.stderr) == (scenario == "broken-yaml"), result.stderr
     assert diagnostic not in result.stderr
     assert "Install or upgrade" not in result.stderr
