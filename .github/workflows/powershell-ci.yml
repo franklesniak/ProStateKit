@@ -3,28 +3,8 @@ name: PowerShell CI
 on:
   push:
     branches: ["**"]
-    paths:
-      - "planes/**"
-      - "src/*.ps1"
-      - "src/*.psm1"
-      - "src/runner/**"
-      - "src/tools/**"
-      - "tests/**"
-      - "tools/**"
-      - ".github/workflows/powershell-ci.yml"
-      - ".github/linting/PSScriptAnalyzerSettings.psd1"
   pull_request:
     branches: ["**"]
-    paths:
-      - "planes/**"
-      - "src/*.ps1"
-      - "src/*.psm1"
-      - "src/runner/**"
-      - "src/tools/**"
-      - "tests/**"
-      - "tools/**"
-      - ".github/workflows/powershell-ci.yml"
-      - ".github/linting/PSScriptAnalyzerSettings.psd1"
   workflow_dispatch:
 
 permissions:

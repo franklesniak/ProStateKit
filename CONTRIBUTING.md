@@ -71,7 +71,7 @@ python -m pip install yamllint==1.38.0 cmarkgfm==2025.10.22 html5lib==1.1
 python -m pytest -m "not upstream_template_only" -ra
 ```
 
-**PowerShell analysis scope.** The local analyzer in `npm run validate` checks `.ps1` and `.psm1` files under `.github/scripts`, `src`, `planes`, `tests` and `tools`. When PowerShell CI runs, its candidate helper scans the repository, including hidden directories and `.psd1` files. It excludes Git metadata, `node_modules` and the analyzer settings file. The workflow reports unsafe paths as errors. Its push and pull request path filters can miss changes such as a new root script. Use the manual workflow for changes outside those filters. A local pass alone does not confirm the broader scan.
+**PowerShell analysis scope.** The local analyzer in `npm run validate` checks `.ps1` and `.psm1` files under `.github/scripts`, `src`, `planes`, `tests` and `tools`. When PowerShell CI runs, its candidate helper scans the repository, including hidden directories and `.psd1` files. It excludes Git metadata, `node_modules` and the analyzer settings file. The workflow reports unsafe paths as errors. The workflow runs on pushes to any branch and on pull requests targeting any branch. Manual dispatch is also available. A local pass alone does not confirm the broader scan.
 
 Run PowerShell tests with:
 

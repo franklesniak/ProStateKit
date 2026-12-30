@@ -201,7 +201,7 @@ template_sync:
       reason: tailored. Keep project fixture bytes and binary overrides while applying LF to source formats.
     - path: .github/workflows/powershell-ci.yml
       default_decision: MERGE
-      reason: tailored. Keep project paths, dispatch, analyzer, parser setup and all three test platforms.
+      reason: tailored. Keep dispatch, analyzer, parser setup and all three test platforms.
     - path: .github/pull_request_template.md
       default_decision: MERGE
       reason: tailored. Keep product checks alongside data, schema and workflow validation.
@@ -487,6 +487,10 @@ template_sync:
         repository owner authorized the downstream strict validation command, the matching
         contract fingerprint, and the sync records, conditional on clean independent
         Codex and Claude Code reviews of those exact edits.
+        On 2026-12-30 UTC in the ProStateKit issue 33 implementation conversation, the
+        repository owner explicitly approved removing the two reviewed PowerShell CI path
+        filters from this contract after independent Codex and Claude Code reviews cleared
+        the proposal.
       authorized_scope: >-
         Project template blob 85b7f6f9418ce401c87b07deb8bf7efdad80ee20 onto the retained workflows.
         Omit the optional fix preview. Match the reviewed setup, PowerShell, data and aggregate
@@ -499,3 +503,5 @@ template_sync:
         For ProStateKit issue 29, allow only the revised command for the Validate workflow
         security step in the Workflow Security job. Require command SHA-256
         39d5c6d01baf95678acf439f50c68929a78b6b1e182012448a001270776067fd.
+        For ProStateKit issue 33, remove the PowerShell CI push and pull request path filters.
+        Retain both all-branch selectors, manual dispatch and all job and step controls.
