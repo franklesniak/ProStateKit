@@ -77,6 +77,26 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: regression_status
+    attributes:
+      label: Regression Status
+      description: Has the reported behavior worked for you in an earlier version?
+      options:
+        - Worked in an earlier version
+        - Has never worked in my setup
+        - Unknown
+    validations:
+      required: false
+
+  - type: input
+    id: last_working_version
+    attributes:
+      label: Last Known Working Version
+      description: If known, give the last ProStateKit version or public commit where it worked.
+    validations:
+      required: false
+
   - type: textarea
     id: steps
     attributes:
@@ -88,6 +108,16 @@ body:
         3. ...
     validations:
       required: true
+
+  - type: textarea
+    id: minimal_reproduction
+    attributes:
+      label: Minimal Sanitized Reproduction
+      description: >-
+        If available, share the smallest synthetic configuration or a link to a public example
+        that reproduces the bug. Remove private identifiers and credentials.
+    validations:
+      required: false
 
   - type: textarea
     id: expected
@@ -102,6 +132,22 @@ body:
       label: Actual Behavior
     validations:
       required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Which operation is blocked or degraded, and how often does it happen?
+    validations:
+      required: false
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround
+      description: If you found a workaround, describe what worked.
+    validations:
+      required: false
 
   - type: textarea
     id: evidence

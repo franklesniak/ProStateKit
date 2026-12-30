@@ -268,13 +268,13 @@ template_sync:
       reason: tailored. Check project setup separately from upstream template tests.
     - path: .github/ISSUE_TEMPLATE/bug_report.yml
       default_decision: MERGE
-      reason: tailored. Keep project fields, evidence warnings and private reporting links.
+      reason: tailored. Keep project fields, optional bug triage prompts, evidence warnings and private reporting links.
     - path: .github/ISSUE_TEMPLATE/documentation_issue.yml
       default_decision: MERGE
-      reason: tailored. Keep project fields, triage labels and privacy notice.
+      reason: tailored. Keep project fields, optional revision and problem type, triage labels and privacy notice.
     - path: .github/ISSUE_TEMPLATE/feature_request.yml
       default_decision: MERGE
-      reason: tailored. Keep project fields, triage labels and privacy notice.
+      reason: tailored. Keep project fields, optional feature triage prompts, triage labels and privacy notice.
     - path: .github/workflows/auto-fix-precommit.yml
       default_decision: REMOVE-LOCAL
       reason: tailored. Remove write-back. Keep final-head enforcement without a fix artifact.

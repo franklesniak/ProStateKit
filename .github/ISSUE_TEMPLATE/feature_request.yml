@@ -57,6 +57,40 @@ body:
       required: true
 
   - type: textarea
+    id: use_case
+    attributes:
+      label: Use Case
+      description: Give one concrete example of who would use the feature and what they would do.
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives_considered
+    attributes:
+      label: Alternatives Considered
+      description: Which alternatives or workarounds have you considered, and how well do they fit?
+    validations:
+      required: false
+
+  - type: textarea
+    id: scope_boundaries
+    attributes:
+      label: Scope Boundaries
+      description: Which behavior should the request cover? Which related behavior is out of scope?
+    validations:
+      required: false
+
+  - type: textarea
+    id: urgency
+    attributes:
+      label: Urgency
+      description: >-
+        Describe any time constraint or impact of waiting.
+        Maintainers set priority during triage.
+    validations:
+      required: false
+
+  - type: textarea
     id: acceptance
     attributes:
       label: Acceptance Criteria
