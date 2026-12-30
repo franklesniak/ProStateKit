@@ -204,7 +204,8 @@ template_sync:
       reason: tailored. Keep dispatch, analyzer, parser setup and all three test platforms.
     - path: .github/pull_request_template.md
       default_decision: MERGE
-      reason: tailored. Keep product checks alongside data, schema and workflow validation.
+      reason: >-
+        tailored. Keep product, data, schema and workflow checks. Distinguish local hook results from equivalent CI evidence.
     - path: SECURITY.md
       default_decision: MERGE
       reason: tailored. Owner approved GitHub private reporting. Keep project security guidance.
@@ -247,7 +248,9 @@ template_sync:
       reason: tailored. Require LF for YAML on every platform while preserving project checks.
     - path: CONTRIBUTING.md
       default_decision: MERGE
-      reason: tailored. Keep tool prerequisites, evidence rules, analyzer scope, local test commands and downstream pytest coverage.
+      reason: >-
+        tailored. Keep tool prerequisites, evidence rules, analyzer scope, local test commands and downstream pytest coverage.
+        Distinguish human CI evidence from the agent local pre-commit requirement.
     - path: tests/_pytest_compat.py
       default_decision: MERGE
       reason: minimal-preservation. Retain the shared pytest import helper for repository validation only.

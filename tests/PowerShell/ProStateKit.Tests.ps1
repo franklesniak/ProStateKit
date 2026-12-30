@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261229.7
+# Version: 1.0.20261230.0
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -3338,7 +3338,12 @@ Describe -Name 'Contribution instruction guardrails' -Fixture {
         $template = Get-Content -LiteralPath $templatePath -Raw
         $requiredTerms = @(
             '[contributing guidelines](https://github.com/franklesniak/ProStateKit/blob/HEAD/CONTRIBUTING.md)',
-            'I have run `pre-commit run --all-files` locally or verified equivalent CI/pre-commit checks passed',
+            'Human contributors may rely on CI for pre-commit evidence once equivalent checks pass on the current PR commit.',
+            'Agents must run `pre-commit run --all-files` locally before every commit.',
+            '- [ ] Breaking change',
+            '- [ ] Dependency update',
+            '- [ ] I have reviewed my own changes',
+            '- [ ] My changes introduce no new warnings in the applicable checks',
             'I have reviewed and committed all auto-fixes made by pre-commit hooks',
             '### Data, Schemas and Workflows',
             '- [ ] I ran the applicable data checks with pre-commit and verified that files and fixtures contain no personal data, secrets or production credentials.',
@@ -3362,6 +3367,13 @@ Describe -Name 'Contribution instruction guardrails' -Fixture {
 
         foreach ($requiredTerm in $requiredTerms) {
             $template | Should -Match ([regex]::Escape($requiredTerm))
+        }
+        $evidenceCheckboxes = @(
+            '- [ ] I ran `pre-commit run --all-files` locally and all applicable hooks passed.',
+            '- [ ] I verified that equivalent pre-commit checks passed in CI on the current PR commit.'
+        )
+        foreach ($checkbox in $evidenceCheckboxes) {
+            $template | Should -MatchExactly ('(?m)^' + [regex]::Escape($checkbox) + '\r?$')
         }
     }
 

@@ -5,7 +5,7 @@
 
 - **Status:** Active
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-12-29
+- **Last Updated:** 2026-12-30
 - **Scope:** Contribution expectations for ProStateKit source, docs, schemas, validation, and evidence examples.
 - **Related:** [Repository Instructions](.github/copilot-instructions.md), [Execution Contract](docs/contract.md), [Evidence Schema](docs/evidence-schema.md)
 
@@ -48,7 +48,7 @@ Dependabot checks pip dependencies at the repository root each week. Keep `requi
 
 In the full checkout described under [Development Setup](#development-setup), run the Markdown link check and repository Pester tests from the physical Git root. Use the exact path and letter case reported by `git rev-parse --show-toplevel`. Avoid path aliases and linked directories. Use the stored letter case for explicit file arguments. If you have a source archive, clone the repository first.
 
-Run the repository validation gates before opening a pull request:
+Before opening a pull request, run the applicable local validation gates. The [pull request evidence rules](#pull-requests) describe when human contributors may use CI for pre-commit evidence.
 
 ```bash
 npm run validate
@@ -97,7 +97,9 @@ PowerShell code must use strict error handling, avoid secret leakage, and fail c
 
 Before submitting:
 
-- Confirm `pre-commit run --all-files` passes locally or equivalent CI checks passed.
+- Record local `pre-commit run --all-files` and equivalent CI results separately in the PR checklist. Check the local box only after all applicable hooks pass locally.
+- Human contributors may rely on CI for pre-commit evidence once equivalent checks pass on the current PR commit. Mark the CI box and link the passing run in the PR description.
+- Agents must run `pre-commit run --all-files` locally before every commit.
 - Confirm Pester tests pass when PowerShell behavior changed.
 - Include docs for user-facing behavior changes.
 - Include sanitized evidence examples only when they are synthetic and reviewed.

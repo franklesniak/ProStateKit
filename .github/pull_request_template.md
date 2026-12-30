@@ -5,21 +5,32 @@
 - [ ] Bug fix
 - [ ] New feature
 - [ ] Documentation update
+- [ ] Breaking change
+- [ ] Dependency update
 - [ ] Schema or evidence contract change
 - [ ] PowerShell runner or wrapper change
 - [ ] Configuration/tooling change
+
+Describe the impact of any breaking change or dependency update in the description.
 
 ## General Checklist
 
 - [ ] I have read the [contributing guidelines](https://github.com/franklesniak/ProStateKit/blob/HEAD/CONTRIBUTING.md)
 - [ ] My changes follow `.github/copilot-instructions.md` and applicable `.github/instructions/*`
+- [ ] I have reviewed my own changes
+- [ ] My changes introduce no new warnings in the applicable checks
 - [ ] I have added or updated tests where appropriate
 - [ ] I have updated docs for user-facing behavior changes
 - [ ] I have not added secrets, tenant data, customer data, private logs, or unredacted evidence
 
 ### Pre-commit Verification
 
-- [ ] I have run `pre-commit run --all-files` locally or verified equivalent CI/pre-commit checks passed
+Mark each evidence source that applies. Human contributors may rely on CI for pre-commit evidence once equivalent checks pass on the current PR commit. Link that passing run in the description.
+
+Agents must run `pre-commit run --all-files` locally before every commit.
+
+- [ ] I ran `pre-commit run --all-files` locally and all applicable hooks passed.
+- [ ] I verified that equivalent pre-commit checks passed in CI on the current PR commit.
 - [ ] I have reviewed and committed all auto-fixes made by pre-commit hooks
 
 ### Data, Schemas and Workflows
