@@ -125,6 +125,15 @@ template_sync:
       reason: >-
         tailored. Document the local validator source and version alignment policy
         without changing the Dependabot fixture test.
+    - path: tests/test_gitattributes.py
+      default_decision: MERGE
+      reason: tailored. Check downstream LF pins, project evidence fixtures and ordinary binary overrides.
+    - path: tests/test_guide_name_references.py
+      default_decision: MERGE
+      reason: tailored. Check the retained workflow security instruction against its local validator definition.
+    - path: tests/test_required_dependency_diagnostics.py
+      default_decision: MERGE
+      reason: tailored. Verify startup diagnostics for retained template-sync callers in isolated fixtures.
     - path: tests/test_validate_instruction_contracts.py
       default_decision: MERGE
       reason: >-

@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261229.5
+# Version: 1.0.20261229.6
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -4210,6 +4210,8 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
             'tests/test_first_adoption_state.py',
             'tests/test_fixed_input_spelling.py',
             'tests/test_generate_sync_candidates.py',
+            'tests/test_gitattributes.py',
+            'tests/test_guide_name_references.py',
             'tests/test_initialize_adoption_journal.py',
             'tests/test_instruction_input_limits.py',
             'tests/test_instruction_input_spellings.py',
@@ -4225,6 +4227,7 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
             'tests/test_precommit_runner.py',
             'tests/test_replace_template_placeholders.py',
             'tests/test_report_excluded_module_references.py',
+            'tests/test_required_dependency_diagnostics.py',
             'tests/test_run_first_adoption_checks.py',
             'tests/test_schema_examples.py',
             'tests/test_template_manifest.py',
