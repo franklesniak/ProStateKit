@@ -262,6 +262,7 @@ template_sync:
       reason: >-
         tailored. Keep tool prerequisites, evidence rules, analyzer scope, local test commands and downstream pytest coverage.
         Keep the CI evidence option for eligible human documentation changes and the agent local pre-commit requirement.
+        Link the ProStateKit template sync coverage checklist.
     - path: tests/_pytest_compat.py
       default_decision: MERGE
       reason: minimal-preservation. Retain the shared pytest import helper for repository validation only.

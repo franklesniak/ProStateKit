@@ -107,6 +107,10 @@ Before submitting:
 - Include sanitized evidence examples only when they are synthetic and reviewed.
 - Explain any remaining TODOs or preview limitations.
 
+## Template Sync Reviews
+
+Use the [ProStateKit template sync checklist](docs/runbooks/template-sync-review.md) when reviewing updates from the upstream template. Include project workflow, tool, and dependency coverage in the sync summary.
+
 ## Questions Or Issues
 
 Check existing issues and docs first, then open a focused issue with the component, expected behavior, observed behavior, relevant redacted evidence excerpts, and validation results.
