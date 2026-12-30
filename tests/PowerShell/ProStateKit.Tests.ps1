@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261229.6
+# Version: 1.0.20261229.7
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -2555,10 +2555,9 @@ jobs:
         $objWorkflow.on.PSObject.Properties.Name | Should -Contain 'workflow_dispatch'
         foreach ($strEvent in @('push', 'pull_request')) {
             $objWorkflow.on.$strEvent.branches | Should -Be @('**')
-            $objWorkflow.on.$strEvent.paths | Should -Be @(
-                'planes/**', 'src/*.ps1', 'src/*.psm1', 'src/runner/**', 'src/tools/**', 'tests/**', 'tools/**',
-                '.github/workflows/powershell-ci.yml', '.github/linting/PSScriptAnalyzerSettings.psd1'
-            )
+            $arrEventFields = @($objWorkflow.on.$strEvent.PSObject.Properties.Name)
+            $arrEventFields.Count | Should -Be 1 -Because "$strEvent must run on every branch regardless of changed paths"
+            $arrEventFields[0] | Should -BeExactly 'branches'
         }
 
         # The workflow contract verifies the complete commands and action pins.

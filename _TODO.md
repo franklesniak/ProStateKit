@@ -12,7 +12,7 @@ Delete this file as the final step after every item is complete.
 - [ ] Configure branch protection on `main` once workflow names and required checks have stabilized:
   - Require pull requests before merging.
   - Require the placeholder, Markdown, data/schema and pre-commit checks to pass. Verify the actual check names before configuration.
-  - Before requiring PowerShell CI, verify that its checks run for every pull request. Its current path filters can leave a required check pending on documentation-only changes.
+  - Before requiring PowerShell CI, verify that its checks run for every pull request.
   - Require branches to be up to date before merging (optional, recommended).
   - Require CODEOWNERS review.
 - [ ] Pin the DSC version in `README.md`, `docs/contract.md`, sample manifests, and any deck references.
