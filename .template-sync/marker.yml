@@ -176,8 +176,10 @@ template_sync:
       default_decision: SKIP
       reason: minimal-preservation. Keep both maintainers on every owned path.
     - path: .vscode/settings.json
-      default_decision: SKIP
-      reason: minimal-preservation. Keep the ProStateKit window title and workspace settings.
+      default_decision: MERGE
+      reason: >-
+        tailored. Keep the ProStateKit title, PowerShell UTF-8, and the CODEOWNERS association.
+        Keep Python analysis paths limited to the retained validation script directories.
     - path: README.md
       default_decision: MERGE
       reason: tailored. Keep project validation instructions, the human documentation CI evidence link, Node.js 24 development and endpoint release limits.
