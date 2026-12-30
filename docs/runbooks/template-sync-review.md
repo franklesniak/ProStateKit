@@ -34,7 +34,7 @@ Use one entry per affected consumer in the summary. Give the project path and jo
 
 ## Worked Example
 
-This replay compares the [PR #22 merge](https://github.com/franklesniak/ProStateKit/commit/d7d4ede7f95ed53ce9675d2980915a2faf0cfe48) with [main after PR #49](https://github.com/franklesniak/ProStateKit/commit/cb5372e26f801502536625a9fa9b24b64a3009bbf). The native PR runs are separate evidence for the commits and events they tested.
+This replay compares the [PR #22 merge](https://github.com/franklesniak/ProStateKit/commit/d7d4ede7f95ed53ce9675d2980915a2faf0cfe48) with [main after PR #49](https://github.com/franklesniak/ProStateKit/commit/cb5372e26f801502536625a9fa9b24f4142fd1ec). The native PR runs are separate evidence for the commits and events they tested.
 
 | Area | At PR #22 | Later disposition and evidence |
 | --- | --- | --- |
