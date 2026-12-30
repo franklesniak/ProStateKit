@@ -5,7 +5,7 @@
 
 - **Status:** Active
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-12-29
+- **Last Updated:** 2026-12-30
 - **Scope:** Contribution expectations for ProStateKit source, docs, schemas, validation, and evidence examples.
 - **Related:** [Repository Instructions](.github/copilot-instructions.md), [Execution Contract](docs/contract.md), [Evidence Schema](docs/evidence-schema.md)
 
@@ -48,7 +48,7 @@ Dependabot checks pip dependencies at the repository root each week. Keep `requi
 
 In the full checkout described under [Development Setup](#development-setup), run the Markdown link check and repository Pester tests from the physical Git root. Use the exact path and letter case reported by `git rev-parse --show-toplevel`. Avoid path aliases and linked directories. Use the stored letter case for explicit file arguments. If you have a source archive, clone the repository first.
 
-Run the repository validation gates before opening a pull request:
+Run the repository validation gates before opening a pull request.
 
 ```bash
 npm run validate
@@ -61,6 +61,8 @@ npm run test:toolchain-eol
 pre-commit run --all-files
 python -m pytest tests/test_schema_examples.py tests/test_copilot_setup.py
 ```
+
+For an eligible human-authored pull request that changes only explanatory Markdown documentation, you may use [passing CI evidence](#pull-requests) for pre-commit. Run `npm run validate -- -SkipPreCommit` in place of `npm run validate` and omit the standalone local `pre-commit run --all-files` command. Complete the remaining local checks above. Follow the local repair procedure if pre-commit CI fails. Follow the [repository pre-commit policy](.github/copilot-instructions.md#pre-commit-ci-evidence-for-human-documentation-changes).
 
 The **Downstream pytest** pull request job runs the retained suite, including slow tests, and reports skips. It requires the generated Markdown, marker YAML lint, and rendered-phrase regressions to pass, and it runs the local nested Markdown pre-commit hook. The [pytest configuration](pytest.ini) excludes upstream-only tests and rejects unknown markers. **Data CI** separately runs the schema-example and Copilot setup suites and fails on missing or skipped tests in either suite.
 
@@ -97,7 +99,9 @@ PowerShell code must use strict error handling, avoid secret leakage, and fail c
 
 Before submitting:
 
-- Confirm `pre-commit run --all-files` passes locally or equivalent CI checks passed.
+- Record local and hosted `pre-commit run --all-files` results separately. Check the local box after all applicable hooks pass locally.
+- Check the CI box after the full hook step passes in **Pre-commit CI** or **Validate** on a PR run associated with the latest head commit. Link the passing run in the description. Clear the CI box and remove stale evidence after a push until the new run passes.
+- Agents must run `pre-commit run --all-files` locally before every commit. Complete all existing required CI checks before merge.
 - Confirm Pester tests pass when PowerShell behavior changed.
 - Include docs for user-facing behavior changes.
 - Include sanitized evidence examples only when they are synthetic and reviewed.

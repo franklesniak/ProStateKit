@@ -10,7 +10,7 @@
 # etc.), you MUST commit those fixes as part of the SAME commit as your code
 # changes. Do NOT create separate "fix pre-commit" commits.
 #
-# CI is a safety net, not a substitute for local checks.
+# See .github/copilot-instructions.md for the human documentation CI evidence option.
 # ============================================================================
 
 # Pre-commit configuration
