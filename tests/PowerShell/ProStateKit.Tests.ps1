@@ -3338,7 +3338,7 @@ Describe -Name 'Contribution instruction guardrails' -Fixture {
         $template = Get-Content -LiteralPath $templatePath -Raw
         $requiredTerms = @(
             '[contributing guidelines](https://github.com/franklesniak/ProStateKit/blob/HEAD/CONTRIBUTING.md)',
-            'Human contributors may rely on CI for pre-commit evidence once equivalent checks pass on the current PR commit.',
+            'Human contributors may rely on CI alone for pre-commit only for [eligible documentation changes]',
             'Agents must run `pre-commit run --all-files` locally before every commit.',
             '- [ ] Breaking change',
             '- [ ] Dependency update',
@@ -3370,11 +3370,12 @@ Describe -Name 'Contribution instruction guardrails' -Fixture {
         }
         $evidenceCheckboxes = @(
             '- [ ] I ran `pre-commit run --all-files` locally and all applicable hooks passed.',
-            '- [ ] I verified that equivalent pre-commit checks passed in CI on the current PR commit.'
+            '- [ ] I verified that `pre-commit run --all-files` passed on a CI pull request run for the latest head.'
         )
         foreach ($checkbox in $evidenceCheckboxes) {
             $template | Should -MatchExactly ('(?m)^' + [regex]::Escape($checkbox) + '\r?$')
         }
+        $template | Should -Not -Match 'locally or verified equivalent CI/pre-commit checks passed'
     }
 
     It -Name 'Agent entry points preserve shared ProStateKit safety and execution rules' -Test {

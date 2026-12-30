@@ -25,12 +25,12 @@ Describe the impact of any breaking change or dependency update in the descripti
 
 ### Pre-commit Verification
 
-Mark each evidence source that applies. Human contributors may rely on CI for pre-commit evidence once equivalent checks pass on the current PR commit. Link that passing run in the description.
+Mark each evidence source that applies. Human contributors may rely on CI alone for pre-commit only for [eligible documentation changes](https://github.com/franklesniak/ProStateKit/blob/HEAD/CONTRIBUTING.md#validation).
 
-Agents must run `pre-commit run --all-files` locally before every commit.
+For CI evidence, link the passing full hook run from **Pre-commit CI** or **Validate** on a PR run associated with the latest PR head. Clear the CI box if a push makes the evidence stale. Agents must run `pre-commit run --all-files` locally before every commit.
 
 - [ ] I ran `pre-commit run --all-files` locally and all applicable hooks passed.
-- [ ] I verified that equivalent pre-commit checks passed in CI on the current PR commit.
+- [ ] I verified that `pre-commit run --all-files` passed on a CI pull request run for the latest head.
 - [ ] I have reviewed and committed all auto-fixes made by pre-commit hooks
 
 ### Data, Schemas and Workflows

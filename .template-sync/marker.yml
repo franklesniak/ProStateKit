@@ -180,7 +180,7 @@ template_sync:
       reason: minimal-preservation. Keep the ProStateKit window title and workspace settings.
     - path: README.md
       default_decision: MERGE
-      reason: tailored. Keep project validation instructions, Node.js 24 development and endpoint release limits.
+      reason: tailored. Keep project validation instructions, the human documentation CI evidence link, Node.js 24 development and endpoint release limits.
     - path: package.json
       default_decision: MERGE
       reason: tailored. Keep project identity, Node.js 24 tooling, js-yaml, validate, local link checks and link regression tests.
@@ -192,7 +192,7 @@ template_sync:
       reason: tailored. Keep product schemas and flat good and bad fixtures alongside nested examples.
     - path: .pre-commit-config.yaml
       default_decision: MERGE
-      reason: tailored. Keep schema, evidence, Markdown and local link checks plus always-run link tests.
+      reason: tailored. Keep schema, evidence, Markdown and local link checks plus always-run link tests. Refer to the project pre-commit policy.
     - path: .gitignore
       default_decision: MERGE
       reason: tailored. Keep project runtime and build output exclusions alongside private caches.
@@ -205,7 +205,7 @@ template_sync:
     - path: .github/pull_request_template.md
       default_decision: MERGE
       reason: >-
-        tailored. Keep product, data, schema and workflow checks. Distinguish local hook results from equivalent CI evidence.
+        tailored. Keep product, data, schema and workflow checks. Distinguish local hook results from full CI evidence and link the human documentation policy.
     - path: SECURITY.md
       default_decision: MERGE
       reason: tailored. Owner approved GitHub private reporting. Keep project security guidance.
@@ -250,7 +250,7 @@ template_sync:
       default_decision: MERGE
       reason: >-
         tailored. Keep tool prerequisites, evidence rules, analyzer scope, local test commands and downstream pytest coverage.
-        Distinguish human CI evidence from the agent local pre-commit requirement.
+        Keep the CI evidence option for eligible human documentation changes and the agent local pre-commit requirement.
     - path: tests/_pytest_compat.py
       default_decision: MERGE
       reason: minimal-preservation. Retain the shared pytest import helper for repository validation only.
@@ -312,6 +312,8 @@ template_sync:
         The owner selected tailored mode for the project adaptations in this file on 2026-12-29 UTC
         through the same explicit approval of the reviewed constitution.
         The same owner’s conditional task grant above covers the reviewed workflow amendment.
+        Repository owner franklesniak approved the reviewed ProStateKit #34 protected edit and
+        tailored adoption scope in the task chat on 2026-12-30 UTC with “Yes, approved”.
       authorized_scope: >-
         Insert the protected-file rule after Source of Truth, omitting only the standalone enforcement
         block. Preserve specification priority. Approved section SHA-256
@@ -321,6 +323,7 @@ template_sync:
         Source blob d0bef399181ecbed1b8d89178a1e97ed6538c672.
         Replace the optional fix-preview guidance with local repair and required final-head
         pre-commit enforcement. Revised SHA-256 6b609b5fe3f68700f7ac6ef4d199648c1c1de980b5fb617e25278e7626bf9113.
+        Add the human documentation pre-commit CI evidence option and qualify the local hook rule. Revised section SHA-256 ffc2966375ffe0b189a65d2ccaae50de102ae8294e8224ed30780595a0c2a531.
     - path: .github/decision-making-process.md
       decision: MERGE
       adoption_mode: minimal-preservation

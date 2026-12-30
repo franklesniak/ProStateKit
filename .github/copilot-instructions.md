@@ -1,13 +1,13 @@
 <!-- markdownlint-disable MD013 -->
 # Repository Copilot Instructions (Repo-Wide Constitution)
 
-**Version:** 1.9.20261229.0
+**Version:** 1.9.20261230.0
 
 ## Metadata
 
 - **Status:** Active
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-12-29
+- **Last Updated:** 2026-12-30
 - **Scope:** Repo-wide canonical instructions ("constitution") that govern all changes in this repository. This file is the authoritative source of truth for repository rules; all language-specific instruction files and agent entry points defer to it.
 <!-- template-sync: begin markdown-reference-only -->
 - **Related:** [Documentation Writing Style](instructions/docs.instructions.md)
@@ -155,7 +155,7 @@ For every anchor, including one used under the signed-content exception, both th
 
 This section applies when the baseline pre-commit toolchain is retained. Excluding baseline does not require installing these hooks. Schema-contract maintenance remains required for retained schemas.
 
-**⚠️ ALWAYS run pre-commit checks before committing code.**
+**⚠️ ALWAYS run pre-commit checks before committing code.** See [the human documentation option](#pre-commit-ci-evidence-for-human-documentation-changes) for eligible documentation changes.
 
 Pre-commit hooks are NOT optional. They enforce:
 
@@ -180,7 +180,15 @@ Pre-commit hooks are NOT optional. They enforce:
 
 For ordinary placement on a [task-owned PR head](#safe-pr-head-placement), the non-force rule in that section takes precedence over steps 3 and 4 above. Use a validated descendant of the current head that contains the substantive repair, or include the reviewed hook fixes in the next authorized substantive commit on that branch. If only formatting or lint fixes remain and there is no such commit, keep the fixes local and report the publication blocker to the owner.
 
-**CI is a safety net, not a substitute for local checks.**
+CI supplements local checks, except for the documented pre-commit option below.
+
+### Pre-commit CI Evidence For Human Documentation Changes
+
+A human contributor may use hosted CI to satisfy the pre-commit requirement when a human-authored pull request changes only explanatory Markdown documentation, such as a product README or runbook. Changes to agent or automation guidance, specifications, repository policy, or test fixtures require local pre-commit. For example, `CONTRIBUTING.md`, `SECURITY.md`, and `CODE_OF_CONDUCT.md` are repository policy. The product contracts in `docs/contract.md`, `docs/execution-contract.md`, and `docs/exit-codes.md` are specifications for this rule. A descriptive README edit can qualify when it leaves project requirements intact.
+
+For eligible changes, this option replaces the local pre-commit check before committing in this section and the Definition of Done. Run `npm run validate -- -SkipPreCommit` in this case. Complete all other required local checks. Link a passing `pre-commit run --all-files` result from **Pre-commit CI** or **Validate** on a pull request run associated with the latest head commit. If the head changes, refresh the evidence. If pre-commit CI fails, follow the local repair procedure above. Complete all existing required CI checks before merge.
+
+Agents must run `pre-commit run --all-files` locally before every commit.
 
 ### Data-File Validation
 

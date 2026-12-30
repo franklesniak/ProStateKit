@@ -56,7 +56,7 @@ Do not put secrets in configuration documents, examples, logs, transcripts, stdo
 
 ## Validation And CI
 
-Use a full ProStateKit checkout with the Markdown, PowerShell and schema tools. See “Development Setup” in the checkout’s `CONTRIBUTING.md` for prerequisites. Run these checks before committing:
+Use a full ProStateKit checkout with the Markdown, PowerShell and schema tools. See “Development Setup” in the checkout’s `CONTRIBUTING.md` for prerequisites. Run these checks before committing. For an eligible human-authored documentation change, see the [pre-commit CI evidence option](CONTRIBUTING.md#validation).
 
 ```bash
 npm run validate
