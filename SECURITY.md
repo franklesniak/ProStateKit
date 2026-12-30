@@ -5,7 +5,7 @@
 
 - **Status:** Active
 - **Owner:** Repository Maintainers
-- **Last Updated:** 2026-12-29
+- **Last Updated:** 2026-12-30
 - **Scope:** Security reporting and handling guidance for ProStateKit.
 - **Related:** [Secrets Guidance](docs/secrets.md), [Evidence Schema](docs/evidence-schema.md), [Packaging](docs/packaging.md)
 
@@ -26,6 +26,12 @@ Sign in to GitHub and [report the vulnerability privately](https://github.com/fr
 Include a clear description, reproduction steps, affected files or scripts, expected impact, and any suggested mitigation. Redact evidence before sharing it.
 
 Do not include secrets, tenant identifiers, customer data, private logs, unredacted transcripts, full raw evidence bundles, or sensitive endpoint inventory.
+
+## After You Submit
+
+GitHub automatically confirms it received your submission and adds you as a collaborator on the proposed advisory. A maintainer may acknowledge the report or reply in the advisory. ProStateKit has no fixed target for a maintainer acknowledgment or response.
+
+If you have more information or are waiting for a reply, sign in to GitHub and comment on the same private advisory. Follow the [reporting limits](#what-to-include) in comments as well.
 
 ## Sensitive Areas
 
