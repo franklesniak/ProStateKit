@@ -217,7 +217,9 @@ template_sync:
         tailored. Keep product, data, schema and workflow checks. Distinguish local hook results from full CI evidence and link the human documentation policy.
     - path: SECURITY.md
       default_decision: MERGE
-      reason: tailored. Owner approved GitHub private reporting. Keep project security guidance.
+      reason: >-
+        tailored. Keep the approved GitHub private reporting route, advisory follow-up,
+        response expectations and project security guidance.
     - path: CODE_OF_CONDUCT.md
       default_decision: MERGE
       reason: tailored. Owner selected the maintainers’ GitHub profile contact information for reports.
