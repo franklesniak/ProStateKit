@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261229.3
+# Version: 1.0.20261229.5
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -2616,6 +2616,47 @@ jobs:
         }
     }
 
+    It -Name 'Downstream pytest covers the retained suite and nested hook on all pull requests' -Test {
+        $strPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/downstream-pytest.yml'
+        $objWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
+        $objWorkflow.on.PSObject.Properties.Name | Should -Contain 'pull_request'
+        $objWorkflow.on.pull_request | Should -BeNullOrEmpty
+        $objWorkflow.jobs.test.'runs-on' | Should -BeExactly 'ubuntu-latest'
+        $objWorkflow.jobs.test.PSObject.Properties.Name | Should -Not -Contain 'if'
+        $objWorkflow.jobs.test.PSObject.Properties.Name | Should -Not -Contain 'continue-on-error'
+        $arrSteps = $objWorkflow.jobs.test.steps
+        $arrInstall = @($arrSteps | Where-Object -Property name -CEQ 'Install pinned Python validation tools')
+        $arrHook = @($arrSteps | Where-Object -Property name -CEQ 'Run the local nested Markdown hook')
+        $arrTests = @($arrSteps | Where-Object -Property name -CEQ 'Run downstream pytest')
+        $arrReport = @($arrSteps | Where-Object -Property name -CEQ 'Require downstream validation regressions')
+        foreach ($arrRequiredStep in @($arrInstall, $arrHook, $arrTests, $arrReport)) {
+            $arrRequiredStep.Count | Should -Be 1
+            $arrRequiredStep[0].PSObject.Properties.Name | Should -Not -Contain 'if'
+            $arrRequiredStep[0].PSObject.Properties.Name | Should -Not -Contain 'continue-on-error'
+        }
+        $arrHook[0].run | Should -BeExactly 'pre-commit run lint-nested-markdown --all-files'
+        $arrTests[0].run | Should -BeExactly 'python -m pytest -m "not upstream_template_only" -v -ra --junitxml="$RUNNER_TEMP/downstream-pytest.xml"'
+        $arrReport[0].shell | Should -BeExactly 'python'
+        $arrReportLines = @($arrReport[0].run -split '\r?\n' | ForEach-Object { $_.Trim() })
+        $arrRequiredLines = @(
+            'generated = "tests.test_materialize_downstream_adoption"',
+            'rendered = "tests.test_validate_downstream_adoption"',
+            'generated_markdown = "test_materialized_template_update_procedure_passes_nested_markdown_lint"',
+            'rendered_markdown = "test_aggregate_explains_only_missing_rendered_phrases"',
+            '(generated, f"{generated_markdown}[issue-690-powershell-retained]"),',
+            '(generated, f"{generated_markdown}[powershell-reference-stripped]"),',
+            '(generated, "test_materialized_marker_yaml_is_yamllint_clean"),',
+            '(rendered, f"{rendered_markdown}[rendered-phrases]"),',
+            '(rendered, f"{rendered_markdown}[rendered-heading-only]"),',
+            'if all(case.find(outcome) is None for outcome in ("error", "failure", "skipped"))',
+            'if len(cases) != len(expected) or passed != expected:',
+            'raise SystemExit('
+        )
+        foreach ($strLine in $arrRequiredLines) {
+            ($arrReportLines -ccontains $strLine) | Should -BeTrue -Because "the report step must include $strLine"
+        }
+    }
+
     It -Name 'Workflow Security applies strict checks on downstream CI' -Test {
         $strPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/workflow-security.yml'
         $objWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
@@ -4211,7 +4252,7 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
             Should -BeNullOrEmpty
     }
 
-    It -Name 'Schema validation tools agree across hooks, contributor commands and data CI' -Test {
+    It -Name 'Schema validation tools agree across hooks, contributor commands and CI' -Test {
         $strHooksPath = Join-Path -Path $script:repoRoot -ChildPath '.pre-commit-config.yaml'
         $objHooks = Read-ProStateKitGuardrailYaml -LiteralPath $strHooksPath
         $arrRepos = @($objHooks.repos | Where-Object -Property repo -CEQ 'https://github.com/python-jsonschema/check-jsonschema')
@@ -4236,6 +4277,13 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
             $arrPins.Count | Should -Be 1 -Because "$strSource needs exactly one check-jsonschema installation pin"
             $arrPins[0].Groups[1].Value | Should -BeExactly $strVersion -Because "$strSource must match the schema hooks"
         }
+
+        $strDownstreamPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/downstream-pytest.yml'
+        $arrDownstreamSteps = (Read-ProStateKitGuardrailYaml -LiteralPath $strDownstreamPath).jobs.test.steps
+        $objInstall = $arrDownstreamSteps | Where-Object -Property name -CEQ 'Install pinned Python validation tools'
+        $arrDownstreamPins = [regex]::Matches($objInstall.run, '"check-jsonschema==(\d+\.\d+\.\d+)"')
+        $arrDownstreamPins.Count | Should -Be 1 -Because 'downstream pytest needs exactly one check-jsonschema installation pin'
+        $arrDownstreamPins[0].Groups[1].Value | Should -BeExactly $strVersion
     }
 
     It -Name 'Data CI invokes each project schema hook on the intended files' -Test {

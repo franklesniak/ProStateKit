@@ -33,6 +33,8 @@ template_sync:
       reason: Regression tests for local Markdown targets, fragments and path confinement.
     - path: .github/workflows/build-bundle.yml
       reason: Project workflow. Owner approved only the Node.js 24 selector change for this sync.
+    - path: .github/workflows/downstream-pytest.yml
+      reason: Project pull request gate for the retained downstream pytest suite and local nested Markdown hook.
     - path: .github/workflows/fixture-compat.yml
       reason: Project workflow. Owner approved only the Node.js 24 selector change for this sync.
     - path: .github/workflows/release.yml
@@ -236,7 +238,7 @@ template_sync:
       reason: tailored. Require LF for YAML on every platform while preserving project checks.
     - path: CONTRIBUTING.md
       default_decision: MERGE
-      reason: tailored. Keep tool prerequisites, evidence rules, analyzer scope and local test commands.
+      reason: tailored. Keep tool prerequisites, evidence rules, analyzer scope, local test commands and downstream pytest coverage.
     - path: tests/_pytest_compat.py
       default_decision: MERGE
       reason: minimal-preservation. Retain the shared pytest import helper for repository validation only.
