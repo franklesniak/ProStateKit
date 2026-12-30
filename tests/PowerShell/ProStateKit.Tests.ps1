@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261230.0
+# Version: 1.0.20261230.1
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -3288,6 +3288,28 @@ Describe -Name 'Issue template guardrails' -Fixture {
             $strOpening | Should -Match ([regex]::Escape($strExpectedNotice))
             foreach ($componentOption in $componentOptions) {
                 $template | Should -Match ('(?m)^\s+- {0}\s*$' -f [regex]::Escape($componentOption))
+            }
+        }
+    }
+
+    It -Name 'Issue forms keep triage prompts optional and give each prompt a distinct heading' -Test {
+        $issueTemplateRoot = Join-Path -Path $script:repoRoot -ChildPath '.github/ISSUE_TEMPLATE'
+        $triagePrompts = @{
+            'bug_report.yml' = @('regression_status', 'last_working_version', 'minimal_reproduction', 'impact', 'workaround')
+            'feature_request.yml' = @('use_case', 'alternatives_considered', 'scope_boundaries', 'urgency')
+            'documentation_issue.yml' = @('documentation_revision', 'documentation_issue_type')
+        }
+
+        foreach ($templateName in $triagePrompts.Keys) {
+            $templatePath = Join-Path -Path $issueTemplateRoot -ChildPath $templateName
+            $form = Read-ProStateKitGuardrailYaml -LiteralPath $templatePath
+            $fields = @($form.body | Where-Object { $_.type -ne 'markdown' })
+            $headings = @($fields | ForEach-Object { $_.attributes.label })
+            @($headings | Select-Object -Unique).Count | Should -Be $fields.Count -Because $templateName
+            foreach ($fieldId in $triagePrompts[$templateName]) {
+                $matchingFields = @($fields | Where-Object { $_.id -ceq $fieldId })
+                $matchingFields.Count | Should -Be 1 -Because "$templateName should contain $fieldId"
+                $matchingFields[0].validations.required | Should -BeExactly $false -Because "$fieldId should be optional"
             }
         }
     }

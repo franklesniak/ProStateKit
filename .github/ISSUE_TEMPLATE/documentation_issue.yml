@@ -49,6 +49,30 @@ body:
     validations:
       required: false
 
+  - type: input
+    id: documentation_revision
+    attributes:
+      label: Affected Documentation Revision
+      description: If known, give the release, branch, or public commit you were reading.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: documentation_issue_type
+    attributes:
+      label: Documentation Problem Type
+      options:
+        - Typo or wording
+        - Unclear instructions
+        - Missing information
+        - Broken link
+        - Outdated information
+        - Incorrect example
+        - Formatting or rendering
+        - Other
+    validations:
+      required: false
+
   - type: textarea
     id: issue
     attributes:
