@@ -5929,6 +5929,8 @@ def test_materialized_github_powershell_profile_records_protected_guide_waivers(
 
 def reference_document(relative_path: str) -> str:
     """Seed reference blocks independently of the two adopted project guides."""
+    # Build the fixture markers at runtime so only generated Markdown contains them.
+    inline_marker = "<!-- template-sync:"
     source = f"""# Shared documentation
 
 [Creating a New Repository]({SOURCE_REPO.removesuffix('.git')}/blob/HEAD/GETTING_STARTED_NEW_REPO.md)
@@ -5937,43 +5939,43 @@ For pre-commit, a working Python 3 interpreter is required.
 Run pre-commit run --all-files and check for secrets.
 Run `check-json`, `check-yaml`, `actionlint`, `check-jsonschema` and `check-metaschema`.
 
-<!-- template-sync: begin markdown-reference-only -->
+{inline_marker} begin markdown-reference-only -->
 npm run lint:md
-<!-- template-sync: end markdown-reference-only -->
-<!-- template-sync: begin powershell-reference-only -->
+{inline_marker} end markdown-reference-only -->
+{inline_marker} begin powershell-reference-only -->
 Invoke-Pester -Path tests/ -Output Detailed
-<!-- template-sync: end powershell-reference-only -->
-<!-- template-sync: begin template-sync-support-reference-only -->
+{inline_marker} end powershell-reference-only -->
+{inline_marker} begin template-sync-support-reference-only -->
 Use `.template-sync/` and schemas/template-sync-marker.schema.json.
 python .template-sync/scripts/validate_downstream_adoption.py --require-marker
-<!-- template-sync: end template-sync-support-reference-only -->
-<!-- template-sync: begin github-data-ci-reference-only -->
+{inline_marker} end template-sync-support-reference-only -->
+{inline_marker} begin github-data-ci-reference-only -->
 **Data CI** in .github/workflows/data-ci.yml
-<!-- template-sync: end github-data-ci-reference-only -->
-<!-- template-sync: begin python-reference-only -->
+{inline_marker} end github-data-ci-reference-only -->
+{inline_marker} begin python-reference-only -->
 Python Version Requirements in pyproject.toml and .github/workflows/python-ci.yml
 [Python](.github/instructions/python.instructions.md) and templates/python/
 pytest tests/ -m "not slow" -v --cov --cov-report=term-missing
 mypy src tests
-<!-- template-sync: end python-reference-only -->
-<!-- template-sync: begin terraform-reference-only -->
+{inline_marker} end python-reference-only -->
+{inline_marker} begin terraform-reference-only -->
 [Terraform](.github/instructions/terraform.instructions.md) and templates/terraform/
 .github/workflows/terraform-ci.yml .tflint.hcl TFLint terraform test -verbose
 terraform-fmt terraform-validate terraform-tflint terraform_version tflint_version
-<!-- template-sync: end terraform-reference-only -->
-<!-- template-sync: begin json-reference-only -->
+{inline_marker} end terraform-reference-only -->
+{inline_marker} begin json-reference-only -->
 [JSON](.github/instructions/json.instructions.md) and templates/json/
-<!-- template-sync: end json-reference-only -->
-<!-- template-sync: begin yaml-reference-only -->
+{inline_marker} end json-reference-only -->
+{inline_marker} begin yaml-reference-only -->
 [YAML](.github/instructions/yaml.instructions.md) and templates/yaml/
 .yamllint.yml pre-commit run yamllint --all-files
-<!-- template-sync: end yaml-reference-only -->
-<!-- template-sync: begin schema-reference-only -->
+{inline_marker} end yaml-reference-only -->
+{inline_marker} begin schema-reference-only -->
 [Schema](schemas/README.md) and schemas/example-config
-<!-- template-sync: end schema-reference-only -->
-<!-- template-sync: begin azure-devops-guide-reference-only -->
+{inline_marker} end schema-reference-only -->
+{inline_marker} begin azure-devops-guide-reference-only -->
 [Azure support](docs/azure-devops-support.md)
-<!-- template-sync: end azure-devops-guide-reference-only -->
+{inline_marker} end azure-devops-guide-reference-only -->
 """
     for token in (
         *ISSUE_693_RETAINED_DOC_REFERENCES[relative_path],
