@@ -3972,7 +3972,7 @@ Describe -Name 'Validation command guardrails' -Fixture {
         $package.engines.node | Should -Be '>=24.0.0'
         $strYamlRange = $package.dependencies.'js-yaml'
         $strYamlRange | Should -MatchExactly '^\^4\.[0-9]+\.[0-9]+$'
-        [version]($strYamlRange.Substring(1)) | Should -BeGreaterOrEqual ([version] '4.3.2') -Because 'GHSA-2883-xcg3-v3hh'
+        [version]($strYamlRange.Substring(1)) | Should -BeGreaterOrEqual ([version] '4.3.3') -Because 'GHSA-2xrw-5p2q-h55j'
         $package.scripts.'lint:md' |
             Should -Be 'markdownlint-cli2 "**/*.md" "#node_modules" "#.pre-commit-cache" "#.npm-cache" "#.pip-cache"'
         $package.scripts.'lint:md:nested' |

@@ -32,11 +32,11 @@
     "node": ">=24.0.0"
   },
   "dependencies": {
-    "js-yaml": "^4.3.2"
+    "js-yaml": "^4.3.3"
   },
   "devDependencies": {
     "github-slugger": "2.0.0",
-    "glob": "^15.0.15",
+    "glob": "^15.0.20",
     "jsonc-parser": "^3.3.1",
     "markdown-it": "^15.2.1",
     "markdownlint": "^0.42.2",
