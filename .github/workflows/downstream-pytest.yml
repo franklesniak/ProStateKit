@@ -107,3 +107,85 @@ jobs:
                   f"found {len(cases)}. Missing or unsuccessful: {sorted(expected - passed)}"
               )
           print(f"All {len(expected)} required downstream regressions passed.")
+
+  windows:
+    name: Windows platform tests
+    permissions:
+      contents: read
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Install Windows test dependencies
+        run: python -m pip install pytest==9.0.3 PyYAML==6.0.5 jsonschema==4.26.0
+
+      - name: Require Windows platform tests
+        shell: python
+        run: |
+          import hashlib
+          import sys
+          from collections import Counter
+          from pathlib import Path
+
+          import pytest
+
+          if sys.platform != "win32":
+              raise SystemExit("These tests require native Windows")
+          sys.path.insert(0, str(Path.cwd()))
+
+          # Some tests check platform capabilities inside the test instead of using skipif.
+          def requires_windows(item):
+              if item.originalname in {"test_designated_report_input_boundary", "test_designated_runner_input_boundary"}:
+                  return item.callspec.params["mode"] != "ordinary"
+              return (
+                  "junction" in item.name or "invalid-name" in item.name
+                  or item.originalname == "test_designated_runner_reads_precede_unchanged_helper_refusal"
+                  or item.originalname == "test_template_root_detection_displays_native_windows_worktree_path"
+              )
+
+          class WindowsSuite:
+              def __init__(self):
+                  self.selected = Counter()
+                  self.passed = Counter()
+                  self.unsuccessful = set()
+
+              @pytest.hookimpl(trylast=True)
+              def pytest_collection_modifyitems(self, config, items):
+                  decorated, runtime, other = [], [], []
+                  for item in items:
+                      if any("Windows" in mark.kwargs.get("reason", "") for mark in item.iter_markers("skipif")):
+                          decorated.append(item)
+                      elif requires_windows(item):
+                          runtime.append(item)
+                      else:
+                          other.append(item)
+                  config.hook.pytest_deselected(items=other)
+                  items[:] = decorated + runtime
+                  self.selected.update(item.nodeid for item in items)
+                  # Review sorted node IDs when tests change. Counts alone miss substitutions.
+                  digest = hashlib.sha256("\n".join(sorted(self.selected)).encode()).hexdigest()
+                  expected = "ee2c23b5b9c7fd5656f77f1add67c3f34c94cad81bade8478990117ecd422207"
+                  if (len(decorated), len(runtime)) != (138, 35) or digest != expected:
+                      raise pytest.UsageError(f"Unexpected Windows selection ({digest}): {sorted(self.selected)}")
+
+              def pytest_runtest_logreport(self, report):
+                  if report.skipped or report.failed:
+                      self.unsuccessful.add(report.nodeid)
+                  if report.when == "call" and report.passed:
+                      self.passed[report.nodeid] += 1
+
+          suite = WindowsSuite()
+          result = pytest.main(["-m", "not upstream_template_only", "-v", "-ra"], plugins=[suite])
+          if result or suite.unsuccessful or suite.passed != suite.selected:
+              print("Missing:", suite.selected - suite.passed, "Unsuccessful:", sorted(suite.unsuccessful))
+              raise SystemExit("Missing or unsuccessful Windows cases")

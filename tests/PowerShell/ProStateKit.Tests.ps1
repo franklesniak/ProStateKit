@@ -2656,6 +2656,46 @@ jobs:
         }
     }
 
+    It -Name 'Downstream pytest requires every Windows platform case to pass' -Test {
+        $strPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/downstream-pytest.yml'
+        $objWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
+        @($objWorkflow.on.PSObject.Properties.Name) | Should -BeExactly @('pull_request')
+        $objJob = $objWorkflow.jobs.windows
+        $objJob.'runs-on' | Should -BeExactly 'windows-latest'
+        $objJob.permissions.contents | Should -BeExactly 'read'
+        $objJob.PSObject.Properties.Name | Should -Not -Contain 'needs'
+        $objJob.steps.Count | Should -Be 4
+        foreach ($objScope in (@($objJob) + $objJob.steps)) {
+            $objScope.PSObject.Properties.Name | Should -Not -Contain 'if'
+            $objScope.PSObject.Properties.Name | Should -Not -Contain 'continue-on-error'
+        }
+        $objJob.steps[0].uses | Should -BeExactly $objWorkflow.jobs.test.steps[0].uses
+        $objJob.steps[0].with.'persist-credentials' | Should -BeFalse
+        $objJob.steps[1].uses | Should -BeExactly $objWorkflow.jobs.test.steps[1].uses
+        $objJob.steps[1].with.'python-version' | Should -BeExactly '3.14'
+        $strInstall = 'python -m pip install pytest==9.0.3 PyYAML==6.0.5 jsonschema==4.26.0'
+        $objJob.steps[2].run | Should -BeExactly $strInstall
+        $objJob.steps[3].shell | Should -BeExactly 'python'
+        $arrLines = @($objJob.steps[3].run -split '\r?\n' | ForEach-Object { $_.Trim() })
+        $arrRequiredLines = @(
+            'if sys.platform != "win32":',
+            'raise SystemExit("These tests require native Windows")',
+            'self.selected.update(item.nodeid for item in items)',
+            'if (len(decorated), len(runtime)) != (138, 35) or digest != expected:',
+            'raise pytest.UsageError(f"Unexpected Windows selection ({digest}): {sorted(self.selected)}")',
+            'if report.skipped or report.failed:',
+            'self.unsuccessful.add(report.nodeid)',
+            'if report.when == "call" and report.passed:',
+            'self.passed[report.nodeid] += 1',
+            'result = pytest.main(["-m", "not upstream_template_only", "-v", "-ra"], plugins=[suite])',
+            'if result or suite.unsuccessful or suite.passed != suite.selected:',
+            'raise SystemExit("Missing or unsuccessful Windows cases")'
+        )
+        foreach ($strLine in $arrRequiredLines) {
+            $arrLines -ccontains $strLine | Should -BeTrue -Because "Windows pytest requires ${strLine}"
+        }
+    }
+
     It -Name 'Workflow Security applies strict checks on downstream CI' -Test {
         $strPath = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/workflow-security.yml'
         $objWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $strPath
