@@ -107,6 +107,11 @@ template_sync:
     - path: src/
       reason: Endpoint runner, modules and package implementation.
       overlap_exception_reason: Local product files share this directory with template tooling.
+    - path: tests/PowerShell/Install-CiPester.Tests.ps1
+      reason: Regression tests for the project CI Pester installer in tools/Install-CiPester.ps1.
+      overlap_exception_reason: >-
+        The broad tests/PowerShell/** mapping covers neighboring template tests
+        and also matches this downstream-only test file.
     - path: tests/PowerShell/ProStateKit.Tests.ps1
       reason: Runner and repository regression suite.
       overlap_exception_reason: Local product files share this directory with template tooling.
@@ -305,6 +310,41 @@ template_sync:
     - path: .claude/commands/review-loop.md
       default_decision: MERGE
       reason: minimal-preservation. Keep the local command and update its metadata.
+    - path: schemas/example-config.schema.json
+      default_decision: REMOVE-LOCAL
+      reason: >-
+        minimal-preservation. Record the existing removal. The template's worked-example schema stays out. ProStateKit validates its own product schemas and the template-sync schemas.
+        Removed in commit a7c8ebf on 2026-05-03, before the marker existed.
+    - path: schemas/examples/example-config/invalid/extra-property.json
+      default_decision: REMOVE-LOCAL
+      reason: >-
+        minimal-preservation. Record the existing removal. Fixture of the removed worked-example schema.
+        Removed in commit a7c8ebf on 2026-05-03, before the marker existed.
+    - path: schemas/examples/example-config/invalid/missing-required.json
+      default_decision: REMOVE-LOCAL
+      reason: >-
+        minimal-preservation. Record the existing removal. Fixture of the removed worked-example schema.
+        Removed in commit a7c8ebf on 2026-05-03, before the marker existed.
+    - path: schemas/examples/example-config/invalid/wrong-type.json
+      default_decision: REMOVE-LOCAL
+      reason: >-
+        minimal-preservation. Record the existing removal. Fixture of the removed worked-example schema.
+        Removed in commit a7c8ebf on 2026-05-03, before the marker existed.
+    - path: schemas/examples/example-config/valid/full.json
+      default_decision: REMOVE-LOCAL
+      reason: >-
+        minimal-preservation. Record the existing removal. Fixture of the removed worked-example schema.
+        Removed in commit a7c8ebf on 2026-05-03, before the marker existed.
+    - path: schemas/examples/example-config/valid/minimal.json
+      default_decision: REMOVE-LOCAL
+      reason: >-
+        minimal-preservation. Record the existing removal. Fixture of the removed worked-example schema.
+        Removed in commit a7c8ebf on 2026-05-03, before the marker existed.
+    - path: tests/PowerShell/Placeholder.Tests.ps1
+      default_decision: REMOVE-LOCAL
+      reason: >-
+        minimal-preservation. Record the existing removal. The placeholder test stays out. The template says to delete it once real tests exist.
+        Removed in commit a7c8ebf on 2026-05-03, before the marker existed.
   protected_file_decisions:
     - path: .github/copilot-instructions.md
       decision: MERGE
