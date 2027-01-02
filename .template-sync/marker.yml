@@ -207,7 +207,7 @@ template_sync:
       reason: tailored. Keep project runtime and build output exclusions alongside private caches.
     - path: .gitattributes
       default_decision: MERGE
-      reason: tailored. Keep project fixture bytes and binary overrides while applying LF to source formats.
+      reason: tailored. Keep project fixture bytes and binary overrides while applying LF to source formats. Pin LF by exact path for downstream-owned pytest.ini and tests/PowerShell/read-guardrail-yaml.cjs to prevent mixed-line-ending rewrites on default Windows checkouts.
     - path: .github/workflows/powershell-ci.yml
       default_decision: MERGE
       reason: tailored. Keep dispatch, analyzer, parser setup and all three test platforms.
