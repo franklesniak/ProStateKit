@@ -304,6 +304,7 @@ repos:
         entry: >-
           python .template-sync/scripts/validate_instruction_contracts.py
           --mode downstream
+          --require-marker
         language: python
         pass_filenames: false
         always_run: true

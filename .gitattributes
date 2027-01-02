@@ -70,6 +70,10 @@ CODEOWNERS                    text eol=lf
 /evidence/sample/successful-remediate/summary.txt         text eol=lf
 /requirements-pre-commit.txt                              text eol=lf
 
+# Pin LF so mixed-line-ending leaves these inputs unchanged on Windows.
+/pytest.ini                                               text eol=lf
+/tests/PowerShell/read-guardrail-yaml.cjs                 text eol=lf
+
 # Binary overrides: prevent the broad rules above (or any default
 # text-detection) from treating these common binary file types as text.
 # The `binary` macro expands to `-diff -merge -text`.
