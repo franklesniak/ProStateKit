@@ -207,6 +207,7 @@ template_sync:
     - path: .pre-commit-config.yaml
       default_decision: MERGE
       reason: tailored. Keep schema, evidence, Markdown and local link checks plus always-run link tests. Refer to the project pre-commit policy.
+        Require the marker in the downstream instruction-contract hook.
     - path: .gitignore
       default_decision: MERGE
       reason: tailored. Keep project runtime and build output exclusions alongside private caches.

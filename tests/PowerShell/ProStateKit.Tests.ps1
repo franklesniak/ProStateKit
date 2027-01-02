@@ -28,7 +28,7 @@
 # .NOTES
 # This test file declares no parameters.
 #
-# Version: 1.0.20261230.1
+# Version: 1.1.20270102.0
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -4321,6 +4321,335 @@ Describe -Name 'Repository metadata guardrails' -Fixture {
         $arrDownstreamPins = [regex]::Matches($objInstall.run, '"check-jsonschema==(\d+\.\d+\.\d+)"')
         $arrDownstreamPins.Count | Should -Be 1 -Because 'downstream pytest needs exactly one check-jsonschema installation pin'
         $arrDownstreamPins[0].Groups[1].Value | Should -BeExactly $strVersion
+    }
+
+    Context -Name 'Data CI hook routing' -Fixture {
+        BeforeAll {
+            $strConfiguration = Join-Path -Path $script:repoRoot -ChildPath '.pre-commit-config.yaml'
+            $script:objConfiguration = Read-ProStateKitGuardrailYaml -LiteralPath $strConfiguration
+            $strWorkflow = Join-Path -Path $script:repoRoot -ChildPath '.github/workflows/data-ci.yml'
+            $script:objWorkflow = Read-ProStateKitGuardrailYaml -LiteralPath $strWorkflow
+            $script:objJob = $script:objWorkflow.jobs.'data-file-linting'
+            $script:strUpstream = 'validate-instruction-contracts-upstream'
+            $script:strDownstream = 'validate-instruction-contracts-downstream'
+            $script:strValidator = '.template-sync/scripts/validate_instruction_contracts.py'
+            $script:strDownstreamEntry = "python $script:strValidator --mode downstream --require-marker"
+
+            # Keep the parent repository and count matches across blocks, even inactive duplicates.
+            $script:objConfiguration.repos | Should -Not -BeNullOrEmpty
+            $script:arrHooks = @(
+                foreach ($objRepository in $script:objConfiguration.repos) {
+                    $objRepository.hooks | Should -Not -BeNullOrEmpty
+                    foreach ($objHook in $objRepository.hooks) {
+                        $arrStages = @('pre-commit')
+                        if ($script:objConfiguration.PSObject.Properties.Name -ccontains 'default_stages') {
+                            $arrStages = $script:objConfiguration.default_stages
+                        }
+                        if ($objHook.PSObject.Properties.Name -ccontains 'stages' -and $objHook.stages.Count) {
+                            $arrStages = $objHook.stages
+                        }
+                        # Pre-commit compares names literally. PowerShell can ignore invisible characters.
+                        $objNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+                        [void]$objNames.Add($objHook.id)
+                        if ($objHook.PSObject.Properties.Name -ccontains 'alias') {
+                            [void]$objNames.Add($objHook.alias)
+                        }
+                        [pscustomobject]@{
+                            Names = $objNames
+                            Repository = $objRepository.repo
+                            Hook = $objHook
+                            Active = [bool]($arrStages -cmatch '\A(pre-commit|commit)\z')
+                        }
+                    }
+                }
+            )
+        }
+
+        It -Name 'Downstream instruction hook requires the sync marker on ordinary commits' -Test {
+            $arrRoutes = @($script:arrHooks | Where-Object -FilterScript {
+                    $_.Names.Contains($script:strDownstream)
+                })
+            $arrRoutes.Count | Should -Be 1 -Because $script:strDownstream
+            foreach ($strField in @('files', 'exclude', 'types', 'types_or', 'exclude_types')) {
+                $arrRoutes[0].Hook.PSObject.Properties.Name | Should -Not -Contain $strField
+            }
+            $arrRoutes[0].Repository | Should -BeExactly 'local'
+            $arrRoutes[0].Active | Should -BeTrue -Because 'ordinary commits must run the downstream hook'
+            if ($script:objConfiguration.PSObject.Properties.Name -ccontains 'default_install_hook_types') {
+                $script:objConfiguration.default_install_hook_types -cmatch '\Apre-commit\z' |
+                    Should -Not -BeNullOrEmpty
+            }
+            $objHook = $arrRoutes[0].Hook
+            [StringComparer]::Ordinal.Equals($objHook.id, $script:strDownstream) | Should -BeTrue
+            $objHook.language | Should -BeExactly 'python'
+            $objHook.always_run | Should -BeOfType [bool]
+            $objHook.always_run | Should -BeTrue
+            $objHook.pass_filenames | Should -BeOfType [bool]
+            $objHook.pass_filenames | Should -BeFalse
+            if ($objHook.PSObject.Properties.Name -ccontains 'args') {
+                $objHook.args.Count | Should -Be 0
+            }
+            # Only plain tokens are needed here. Never evaluate shell text from the configuration.
+            $arrEntry = $objHook.entry.Trim([char[]]" `t`r`n") -split '[ \t\r\n]+'
+            $arrEntry.Count | Should -Be 5 -Because $script:strDownstreamEntry
+            [Linq.Enumerable]::SequenceEqual(
+                [string[]]$arrEntry, [string[]]($script:strDownstreamEntry -split ' '), [StringComparer]::Ordinal
+            ) | Should -BeTrue -Because $script:strDownstreamEntry
+            $strPython, $arrArguments = $arrEntry
+
+            foreach ($strName in @($script:strUpstream, $script:strDownstream)) {
+                $arrSteps = @($script:objJob.steps | Where-Object -Property name -CEQ "Run $strName")
+                $arrSteps.Count | Should -Be 1 -Because $strName
+                [StringComparer]::Ordinal.Equals($arrSteps[0].run, "pre-commit run $strName --all-files") |
+                    Should -BeTrue -Because $strName
+            }
+
+            $strMarker = '.template-sync/marker.yml'
+            $objMarker = Read-ProStateKitGuardrailYaml -LiteralPath (Join-Path $script:repoRoot $strMarker)
+            $arrRecords = @($objMarker.template_sync.local_overrides |
+                    Where-Object -Property path -CEQ '.pre-commit-config.yaml')
+            $arrRecords.Count | Should -Be 1
+            $arrRecords[0].default_decision | Should -BeExactly 'MERGE'
+            $arrRecords[0].reason | Should -MatchExactly '^tailored\. '
+            $arrRecords[0].reason |
+                Should -MatchExactly ' Require the marker in the downstream instruction-contract hook\.( |$)'
+
+            # Export current files, including unstaged changes, without caches or Git metadata.
+            $strCopy = Join-Path -Path $TestDrive -ChildPath 'checkout'
+            $strCopy = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($strCopy)
+            $arrFiles = @(Get-ProStateKitValidationFile)
+            $arrFiles | Should -Not -BeNullOrEmpty
+            foreach ($objFile in $arrFiles) {
+                $strRelative = [IO.Path]::GetRelativePath($script:repoRoot, $objFile.FullName)
+                $strDestination = [IO.Path]::Combine($strCopy, $strRelative)
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($strDestination))
+                [IO.File]::Copy($objFile.FullName, $strDestination)
+            }
+
+            $PSNativeCommandUseErrorActionPreference = $false
+            # Hosted Pester jobs install Node and Pester but lack the validator's Python environment.
+            # Use the contributor pins in a disposable environment there. Local runs use the active venv.
+            if ($env:GITHUB_ACTIONS -ceq 'true') {
+                # Prefer the runner's cached Python 3.14. The Windows default can be too old to
+                # parse validate_marker.py. Check the interpreter even when its path looks right.
+                $objArchitecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
+                $strArchitecture = $objArchitecture.ToString().ToLowerInvariant()
+                $strBinary = if ($IsWindows) { 'python.exe' } else { 'bin/python3' }
+                $arrCandidates = @(
+                    foreach ($strRoot in @($env:RUNNER_TOOL_CACHE, $env:AGENT_TOOLSDIRECTORY)) {
+                        if (-not $strRoot) {
+                            continue
+                        }
+                        $strCache = Join-Path -Path $strRoot -ChildPath 'Python'
+                        if (Test-Path -LiteralPath $strCache -PathType Container) {
+                            Get-ChildItem -LiteralPath $strCache -Directory |
+                                Where-Object -FilterScript {
+                                    $_.Name -cmatch '\A3\.[0-9]+\.[0-9]+\z' -and
+                                    [version]$_.Name -ge [version]'3.14'
+                                } |
+                                Sort-Object -Property { [version]$_.Name } |
+                                ForEach-Object -Process {
+                                    Join-Path -Path $_.FullName -ChildPath "${strArchitecture}/${strBinary}"
+                                }
+                        }
+                    }
+                    foreach ($strName in @('python3.14', 'python3.15', 'python', 'python3')) {
+                        Get-Command -Name $strName -CommandType Application -All -ErrorAction SilentlyContinue |
+                            Select-Object -ExpandProperty Source
+                    }
+                )
+                $strProbe = 'import sys; print(sys.version_info >= (3, 14))'
+                $strLauncher = $arrCandidates | Where-Object -FilterScript {
+                    if (Test-Path -LiteralPath $_ -PathType Leaf) {
+                        # An unlaunchable PATH entry is not a usable candidate. Keep probing.
+                        try {
+                            $strResult = & $_ -I -c $strProbe
+                            $LASTEXITCODE -eq 0 -and $strResult -ceq 'True'
+                        } catch [System.Management.Automation.ApplicationFailedException] {
+                            Write-Debug -Message $_.Exception.Message
+                            $false
+                        }
+                    }
+                } | Select-Object -First 1
+                if (-not $strLauncher) {
+                    throw 'Downstream validation requires Python 3.14 or later in the tool cache or on PATH.'
+                }
+                $strEnvironment = Join-Path -Path $TestDrive -ChildPath 'validator'
+                & $strLauncher -m venv $strEnvironment
+                $intExitCode = $LASTEXITCODE
+                $intExitCode | Should -Be 0
+                $strExecutable = if ($IsWindows) { 'Scripts/python.exe' } else { 'bin/python' }
+                $strPython = Join-Path -Path $strEnvironment -ChildPath $strExecutable
+                & $strPython -m pip install --only-binary=:all: PyYAML==6.0.5 jsonschema==4.26.0
+                $intExitCode = $LASTEXITCODE
+                $intExitCode | Should -Be 0
+            }
+
+            Push-Location -LiteralPath $strCopy
+            try {
+                $arrOutput = & $strPython @arrArguments 2>&1
+                $intExitCode = $LASTEXITCODE
+                $intExitCode | Should -Be 0 -Because ($arrOutput -join ' ')
+                $arrOutput | Should -Contain 'Contracts checked: 10'
+
+                Remove-Item -LiteralPath (Join-Path $strCopy $strMarker) -ErrorAction Stop
+                $arrOutput = & $strPython @arrArguments 2>&1
+                $intExitCode = $LASTEXITCODE
+                $intExitCode | Should -Not -Be 0
+                ($arrOutput -join ' ') |
+                    Should -MatchExactly 'Marker is required but was not found at \.template-sync/marker\.yml\.'
+            } finally {
+                Pop-Location
+            }
+        }
+
+        It -Name 'Data CI binds each command to its intended active hook' -Test {
+            # These expectations are independent of both YAML files. Each row gives repository,
+            # hook ID, files and arguments. Empty selectors and arguments leave hook defaults intact.
+            $strChecks = 'https://github.com/pre-commit/pre-commit-hooks'
+            $strSchema = 'https://github.com/python-jsonschema/check-jsonschema'
+            $strDependabot = '--builtin-schema vendor.dependabot'
+            $hashtableBindings = @{
+                'check-json' = @($strChecks, 'check-json', '\.json$', '')
+                'check-yaml' = @($strChecks, 'check-yaml', '', '')
+                'check-toml' = @($strChecks, 'check-toml', '', '')
+                'yamllint' = @('https://github.com/adrienverge/yamllint', 'yamllint', '', '-c .yamllint.yml')
+                'actionlint' = @('https://github.com/rhysd/actionlint', 'actionlint', '', '')
+                'validate-wrapper-result-valid-examples' = @(
+                    $strSchema, 'check-jsonschema',
+                    '^(schemas/examples/wrapper-result\.valid\.json|evidence/sample/.*/wrapper\.result\.json)$',
+                    '--schemafile schemas/wrapper-result.schema.json'
+                )
+                'validate-prostatekit-schemas' = @(
+                    $strSchema, 'check-metaschema',
+                    '^schemas/(wrapper-result|bundle-manifest|release-readiness)\.schema\.json$', ''
+                )
+                'validate-dependabot-config' = @(
+                    $strSchema, 'check-jsonschema', '^\.github/dependabot\.yml$', $strDependabot
+                )
+                'validate-dependabot-config-valid-examples' = @(
+                    $strSchema, 'check-jsonschema', '^tests/fixtures/dependabot/.*\.yml$', $strDependabot
+                )
+            }
+            $hashtableEntries = @{
+                $script:strUpstream = "python $script:strValidator --mode upstream-template --skip-if-marker-present"
+                $script:strDownstream = $script:strDownstreamEntry
+                'validate-workflow-security' = 'python .github/scripts/validate_workflow_security.py'
+                'validate-template-placeholders-invalid-examples' =
+                'python .github/scripts/validate-placeholder-schema-examples.py'
+            }
+            foreach ($strName in $hashtableEntries.Keys) {
+                $hashtableBindings[$strName] = @('local', $strName, '', '')
+            }
+            foreach ($strFamily in @('bundle-manifest', 'release-readiness')) {
+                $hashtableBindings["validate-${strFamily}-valid-examples"] = @(
+                    $strSchema, 'check-jsonschema', "^schemas/examples/${strFamily}\.valid\.json$",
+                    "--schemafile schemas/${strFamily}.schema.json"
+                )
+            }
+            $hashtableExamples = @{
+                'template-placeholders' = 'json'
+                'template-sync-marker' = 'yml'
+                'template-sync-instruction-contracts' = 'ya?ml'
+                'first-adoption-quality-suppressions' = 'json'
+            }
+            foreach ($strFamily in $hashtableExamples.Keys) {
+                $strExtension = $hashtableExamples[$strFamily]
+                $hashtableBindings["validate-${strFamily}-valid-examples"] = @(
+                    $strSchema, 'check-jsonschema', "^schemas/examples/$strFamily/valid/.*\.${strExtension}$",
+                    "--schemafile schemas/${strFamily}.schema.json"
+                )
+            }
+            $hashtableDocuments = @{
+                'template-placeholders' = '^\.github/template-placeholders\.json$'
+                'template-sync-manifest' = '^\.template-sync/manifest\.yml$'
+                'template-sync-marker' = '^\.template-sync/marker\.yml$'
+                'template-sync-instruction-contracts' = '^\.template-sync/instruction-contracts\.yml$'
+                'first-adoption-quality-suppressions' = '^\.template-sync/first-adoption/quality-suppressions\.json$'
+            }
+            foreach ($strFamily in $hashtableDocuments.Keys) {
+                $strName = $strFamily
+                if ($strName -ceq 'template-placeholders') {
+                    $strName += '-manifest'
+                }
+                $hashtableBindings["validate-$strName"] = @(
+                    $strSchema, 'check-jsonschema', $hashtableDocuments[$strFamily],
+                    "--schemafile schemas/${strFamily}.schema.json"
+                )
+                $hashtableBindings["validate-${strFamily}-schema"] = @(
+                    $strSchema, 'check-metaschema', "^schemas/${strFamily}\.schema\.json$", ''
+                )
+            }
+
+            $script:objWorkflow.jobs.PSObject.Properties.Name | Should -BeExactly 'data-file-linting'
+            foreach ($objScope in @($script:objWorkflow, $script:objJob)) {
+                foreach ($strField in @('if', 'continue-on-error', 'env', 'defaults')) {
+                    $objScope.PSObject.Properties.Name | Should -Not -Contain $strField
+                }
+            }
+            foreach ($strField in @('files', 'exclude')) {
+                $script:objConfiguration.PSObject.Properties.Name | Should -Not -Contain $strField
+            }
+            $arrCalls = @($script:objJob.steps | Where-Object -FilterScript {
+                    $_.PSObject.Properties.Name -ccontains 'run' -and $_.run -cmatch 'pre-commit\s+run\b'
+                })
+            $arrCalls.Count | Should -Be $hashtableBindings.Count
+            $arrCalls | Should -Not -BeNullOrEmpty
+            foreach ($objCall in $arrCalls) {
+                $objCall.run | Should -MatchExactly '\Apre-commit run [a-z0-9-]+ --all-files\z'
+                $strName = $objCall.run -creplace '^pre-commit run | --all-files$', ''
+                foreach ($strField in @('if', 'continue-on-error', 'env', 'shell', 'working-directory')) {
+                    $objCall.PSObject.Properties.Name | Should -Not -Contain $strField -Because $strName
+                }
+                $arrRoutes = @($script:arrHooks | Where-Object -FilterScript {
+                        $_.Names.Contains($strName)
+                    })
+                $arrRoutes.Count | Should -Be 1 -Because $strName
+                [StringComparer]::Ordinal.Equals($objCall.name, "Run $strName") | Should -BeTrue
+                $arrRoutes[0].Active | Should -BeTrue -Because $strName
+                $objHook = $arrRoutes[0].Hook
+                $hashtableBindings.Keys -ccontains $strName | Should -BeTrue -Because $strName
+                $strRepository, $strIdentifier, $strFiles, $strArguments = $hashtableBindings[$strName]
+                $hashtableBindings.Remove($strName)
+                [StringComparer]::Ordinal.Equals($arrRoutes[0].Repository, $strRepository) |
+                    Should -BeTrue -Because "$strName must use $strRepository"
+                [StringComparer]::Ordinal.Equals($objHook.id, $strIdentifier) |
+                    Should -BeTrue -Because "$strName must use $strIdentifier"
+                foreach ($strField in @('exclude', 'types', 'types_or', 'exclude_types')) {
+                    $objHook.PSObject.Properties.Name | Should -Not -Contain $strField -Because $strName
+                }
+                $arrFields = $objHook.PSObject.Properties.Name
+                if ($strFiles) {
+                    [StringComparer]::Ordinal.Equals($objHook.files, $strFiles) |
+                        Should -BeTrue -Because "$strName must use $strFiles"
+                } else {
+                    $arrFields | Should -Not -Contain 'files' -Because $strName
+                }
+                if ($strArguments) {
+                    [Linq.Enumerable]::SequenceEqual(
+                        [string[]]$objHook.args, [string[]]($strArguments -split ' '), [StringComparer]::Ordinal
+                    ) | Should -BeTrue -Because "$strName must use $strArguments"
+                } elseif ($arrFields -ccontains 'args') {
+                    $objHook.args.Count | Should -Be 0 -Because $strName
+                }
+                if ($strRepository -ceq 'local') {
+                    $arrEntry = $objHook.entry.Trim([char[]]" `t`r`n") -split '[ \t\r\n]+'
+                    [Linq.Enumerable]::SequenceEqual(
+                        [string[]]$arrEntry,
+                        [string[]]($hashtableEntries[$strName] -split ' '),
+                        [StringComparer]::Ordinal
+                    ) | Should -BeTrue -Because "$strName must run $($hashtableEntries[$strName])"
+                    $objHook.language | Should -BeExactly 'python'
+                    $objHook.always_run | Should -BeOfType [bool]
+                    $objHook.always_run | Should -BeTrue
+                    $objHook.pass_filenames | Should -BeOfType [bool]
+                    $objHook.pass_filenames | Should -BeFalse
+                } else {
+                    $arrFields | Should -Not -Contain 'entry' -Because $strName
+                }
+            }
+            $hashtableBindings.Count | Should -Be 0
+        }
     }
 
     It -Name 'Data CI invokes each project schema hook on the intended files' -Test {
