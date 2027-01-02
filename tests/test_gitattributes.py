@@ -11,10 +11,40 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TEXT_PATHS = (
     "README.md",
+    ".cursor/rules/repository-instructions.mdc",
+    "templates/powershell/Example.Tests.ps1",
+    ".github/linting/PSScriptAnalyzerSettings.psd1",
+    "src/example/module.psm1",
+    "package.json",
+    ".markdownlint.jsonc",
+    "pyproject.toml",
+    ".github/scripts/lint-nested-markdown.js",
+    ".remarkrc.mjs",
+    "src/prostatekit/example.py",
+    ".github/workflows/precommit-ci.yml",
+    ".claude/hooks/session-start.sh",
+    ".gitattributes",
+    "nested/.gitattributes",
+    ".github/CODEOWNERS",
+    "CODEOWNERS",
+    "docs/CODEOWNERS",
+    "nested/CODEOWNERS",
+    ".gitignore",
+    ".remarkignore",
+    ".dockerignore",
+    "nested/.gitignore",
+    ".tflint.hcl",
     ".github/workflows/downstream-pytest.yml",
     ".github/scripts/validate_workflow_security.py",
     "src/runner/Runner.ps1",
     "LICENSE",
+    "templates/terraform/Example.tftest.hcl",
+    "main.tf",
+    "terraform.tfvars",
+    "example.tftpl",
+    "backend.tfbackend",
+    "pytest.ini",
+    "tests/PowerShell/read-guardrail-yaml.cjs",
     "tests/fixtures/expected",
     "evidence/sample/compliant-detect/summary.txt",
     "evidence/sample/noncompliant-detect/summary.txt",
@@ -29,7 +59,14 @@ BINARY_PATHS = (
     "tests/snapshots/archive.zip",
     "testdata/fixture.ttf",
 )
-UNPINNED_PATHS = ("nested/LICENSE", "nested/evidence/sample/parse-failure/dsc.raw.txt")
+UNPINNED_PATHS = (
+    "nested/LICENSE",
+    "nested/evidence/sample/parse-failure/dsc.raw.txt",
+    "nested/pytest.ini",
+    "nested/tests/PowerShell/read-guardrail-yaml.cjs",
+    "settings.ini",
+    "tests/PowerShell/helper.cjs",
+)
 
 
 def test_repository_git_attributes(tmp_path: Path) -> None:
